@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wi-Fi RTT Fingerprinting IPS · Interactive walkthrough</title>
+<style>
+  :root {
+    --ink: #1a1a1a; --muted: #5b6470; --line: #dfe3e8; --bg: #ffffff; --soft: #f3f5f8; --upc: #007bc0;
+    --ap1: #1f77b4; --ap2: #d62728; --ap3: #2ca02c;
+    --c0: #8e5bb5; --c1: #ef8a17; --c2: #17a2b8;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", Arial, Helvetica, sans-serif; color: var(--ink); background: var(--bg); font-size: 16px; }
+  header { padding: 22px 32px 6px; }
+  header h1 { margin: 0; font-size: 28px; }
+  header p { margin: 6px 0 0; color: var(--muted); }
+  .bar { display: flex; align-items: center; gap: 10px; padding: 14px 32px; flex-wrap: wrap; }
+  .stage { border: 2px solid var(--line); background: #fff; border-radius: 12px; padding: 10px 16px; font-size: 16px;
+           cursor: pointer; display: flex; align-items: center; gap: 10px; transition: all .25s; color: var(--ink); }
+  .stage .n { width: 28px; height: 28px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; font-weight: 700; }
+  .stage:hover { border-color: #9fb3c8; }
+  .stage.on { border-color: var(--upc); background: #eaf4fb; }
+  .stage.on .n { background: var(--upc); color: #fff; }
+  .arrow { color: #9aa3ad; font-size: 22px; }
+  .pipes { display: flex; gap: 8px; align-items: center; padding: 0 32px 6px; flex-wrap: wrap; color: var(--muted); }
+  .seg { display: inline-flex; border: 1.5px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .seg button { border: 0; background: #fff; padding: 8px 14px; font-size: 15px; cursor: pointer; color: var(--ink); }
+  .seg button.on { background: var(--ink); color: #fff; }
+  main { display: grid; grid-template-columns: minmax(380px, 1fr) minmax(420px, 1.05fr); gap: 24px; padding: 8px 32px 28px; }
+  .card { border: 1px solid var(--line); border-radius: 16px; padding: 16px; background: #fff; }
+  #map { width: 100%; height: auto; display: block; }
+  .walk { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+  .walk button { border: 1.5px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 12px; font-size: 16px; cursor: pointer; }
+  .walk input[type=range] { flex: 1; min-width: 140px; }
+  .walk .lbl { color: var(--muted); min-width: 220px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; color: var(--muted); font-size: 15px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+  #panel h2 { margin: 2px 0 6px; font-size: 22px; }
+  #panel h3 { margin: 18px 0 8px; font-size: 17px; }
+  #panel p { margin: 6px 0; line-height: 1.45; }
+  .muted { color: var(--muted); }
+  table { border-collapse: collapse; width: 100%; font-size: 15.5px; }
+  th, td { padding: 6px 8px; text-align: right; border-bottom: 1px solid #eceff3; }
+  th:first-child, td:first-child { text-align: left; }
+  th { font-weight: 700; }
+  .tag { display: inline-block; font-size: 13px; padding: 2px 8px; border-radius: 99px; margin-left: 6px; vertical-align: middle; }
+  .tag.pas { background: #eef1f5; color: #4b5563; }
+  .tag.act { background: #1a1a1a; color: #fff; }
+  pre { background: #0f1720; color: #e6edf3; border-radius: 10px; padding: 12px 14px; font-size: 14px; overflow-x: auto; line-height: 1.5; margin: 8px 0; }
+  pre .k { color: #7ee0ff; } pre .s { color: #ffd479; } pre .c { color: #8b98a5; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .chip { border-radius: 8px; padding: 5px 9px; font-size: 14px; color: #fff; font-weight: 600; }
+  .chip.rssi { background: #fff; border: 2px dashed currentColor; }
+  .rank { display: grid; grid-template-columns: 34px 54px 1fr 96px; align-items: center; gap: 8px; margin: 6px 0; }
+  .rank .bar-bg { background: #eef1f5; border-radius: 6px; height: 18px; overflow: hidden; }
+  .rank .bar-fg { height: 100%; border-radius: 6px; transition: width .6s; }
+  .rank .pos { font-weight: 700; } .rank .who { font-weight: 700; }
+  .ctrl { display: grid; grid-template-columns: 170px 1fr 30px; align-items: center; gap: 10px; margin: 6px 0; }
+  .note { background: var(--soft); border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+  .folds { display: grid; gap: 6px; margin: 8px 0; }
+  .fold { display: grid; grid-template-columns: 56px repeat(5, 1fr); gap: 5px; align-items: center; font-size: 14px; color: var(--muted); }
+  .fold div { height: 20px; border-radius: 5px; background: #dfe3e8; transition: background .4s; }
+  .fold div.val { background: var(--upc); }
+  .fold.cur { color: var(--ink); font-weight: 700; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .mini { border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+  a { color: var(--upc); }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 15.5px; }
+  .kv b { font-weight: 600; }
+  /* map animation */
+  .ripple { fill: none; stroke-width: .06; animation: ripple 2.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+  @keyframes ripple { from { r: .3; opacity: .7; } to { r: 3.2; opacity: 0; } }
+  .rtt { stroke: #111; stroke-width: .09; stroke-dasharray: .35 .2; animation: flow 0.9s linear infinite; }
+  @keyframes flow { to { stroke-dashoffset: -1.1; } }
+  .rssi { stroke: #7a828c; stroke-width: .06; stroke-dasharray: .18 .18; }
+  .cell { transition: fill .5s, opacity .5s; cursor: pointer; }
+  .dot { transition: fill .5s, r .4s; }
+  .cls { animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { r: .16; } 50% { r: .26; } }
+  #phone { transition: transform .8s ease-in-out; }
+  .badge text { font-size: .5px; font-weight: 700; fill: #fff; }
+  @media (max-width: 1050px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Wi-Fi RTT Fingerprinting IPS</h1>
+  <p>Interactive walkthrough of the proposed pipeline in the NLoS scenario at EETAC · click a stage, a pipeline or a zone on the map</p>
+</header>
+
+<div class="bar" id="stages">
+  <button class="stage on" data-s="measure"><span class="n">1</span>Measurement</button><span class="arrow">→</span>
+  <button class="stage" data-s="cluster"><span class="n">2</span>Clustering</button><span class="arrow">→</span>
+  <button class="stage" data-s="fs"><span class="n">3</span>Feature selection</button><span class="arrow">→</span>
+  <button class="stage" data-s="clf"><span class="n">4</span>Classification</button><span class="arrow">→</span>
+  <span class="stage" style="cursor:default"><span class="n">⌖</span>Reference point (x, y)</span>
+</div>
+<div class="pipes">
+  Pipeline
+  <span class="seg" id="pipeSel"><button data-p="prox" class="on">Proximity → Proximity</button><button data-p="km">K-Means → Extra Trees</button></span>
+  &nbsp; Classifier
+  <span class="seg" id="clfSel"><button data-c="KNN" class="on">KNN</button><button data-c="DT">Decision Tree</button></span>
+</div>
+
+<main>
+  <section class="card">
+    <svg id="map" viewBox="-1.9 -1.9 13.2 18.2" xmlns="http://www.w3.org/2000/svg">
+      <g id="gCells"></g><g id="gPath"></g><g id="gLinks"></g><g id="gRipples"></g><g id="gAps"></g><g id="gBadges"></g>
+      <g id="phone"><rect x="-.26" y="-.46" width=".52" height=".92" rx=".1" fill="#2b2f36"/><rect x="-.2" y="-.36" width=".4" height=".66" fill="#9cc7e8"/><circle cx="0" cy=".39" r=".04" fill="#777"/></g>
+      <g id="scale"><line x1="0" y1="15.1" x2="2" y2="15.1" stroke="#1a1a1a" stroke-width=".08"/><text x="1" y="15.75" font-size=".55" text-anchor="middle" fill="#1a1a1a">2 m</text></g>
+    </svg>
+    <div class="walk">
+      <button id="prev" title="Previous point">⏮</button>
+      <button id="play" title="Walk Path 1">▶ Walk</button>
+      <button id="next" title="Next point">⏭</button>
+      <input type="range" id="step" min="0" max="11" value="0">
+      <span class="lbl" id="stepLbl"></span>
+    </div>
+    <div class="legend" id="legend"></div>
+  </section>
+  <aside class="card" id="panel"></aside>
+</main>
+
+<script>
+const D = {"aps": [{"mac": "cc:f4:11:68:d8:2f", "name": "AP1", "x": 1.5, "y": 0.0}, {"mac": "58:cb:52:d7:b4:d9", "name": "AP2", "x": 4.0, "y": 7.0}, {"mac": "cc:f4:11:55:87:4c", "name": "AP3", "x": 5.5, "y": 14.0}], "prox": [{"x": 0, "y": 0, "c": "cc:f4:11:68:d8:2f", "mix": false, "share": {"cc:f4:11:68:d8:2f": 1.0}}, {"x": 1, "y": 0, "c": "cc:f4:11:68:d8:2f", "mix": false, "share": {"cc:f4:11:68:d8:2f": 1.0}}, {"x": 1, "y": 1, "c": "cc:f4:11:68:d8:2f", "mix": false, "share": {"cc:f4:11:68:d8:2f": 1.0}}, {"x": 1, "y": 2, "c": "cc:f4:11:68:d8:2f", "mix": false, "share": {"cc:f4:11:68:d8:2f": 1.0}}, {"x": 1, "y": 3, "c": "cc:f4:11:68:d8:2f", "mix": false, "share": {"cc:f4:11:68:d8:2f": 1.0}}, {"x": 1, "y": 4, "c": "cc:f4:11:68:d8:2f", "mix": false, "share": {"cc:f4:11:68:d8:2f": 1.0}}, {"x": 1, "y": 5, "c": "cc:f4:11:68:d8:2f", "mix": false, "share": {"cc:f4:11:68:d8:2f": 1.0}}, {"x": 1, "y": 6, "c": "cc:f4:11:68:d8:2f", "mix": false, "share": {"cc:f4:11:68:d8:2f": 1.0}}, {"x": 1, "y": 7, "c": "cc:f4:11:68:d8:2f", "mix": true, "share": {"cc:f4:11:68:d8:2f": 0.84, "58:cb:52:d7:b4:d9": 0.16}}, {"x": 1, "y": 8, "c": "58:cb:52:d7:b4:d9", "mix": false, "share": {"58:cb:52:d7:b4:d9": 1.0}}, {"x": 1, "y": 9, "c": "58:cb:52:d7:b4:d9", "mix": true, "share": {"58:cb:52:d7:b4:d9": 0.84, "cc:f4:11:68:d8:2f": 0.16}}, {"x": 1, "y": 10, "c": "cc:f4:11:68:d8:2f", "mix": false, "share": {"cc:f4:11:68:d8:2f": 1.0}}, {"x": 2, "y": 7, "c": "58:cb:52:d7:b4:d9", "mix": true, "share": {"58:cb:52:d7:b4:d9": 0.99, "cc:f4:11:68:d8:2f": 0.01}}, {"x": 2, "y": 8, "c": "58:cb:52:d7:b4:d9", "mix": false, "share": {"58:cb:52:d7:b4:d9": 1.0}}, {"x": 2, "y": 9, "c": "58:cb:52:d7:b4:d9", "mix": true, "share": {"58:cb:52:d7:b4:d9": 0.98, "cc:f4:11:68:d8:2f": 0.02}}, {"x": 3, "y": 8, "c": "58:cb:52:d7:b4:d9", "mix": false, "share": {"58:cb:52:d7:b4:d9": 1.0}}, {"x": 3, "y": 9, "c": "58:cb:52:d7:b4:d9", "mix": false, "share": {"58:cb:52:d7:b4:d9": 1.0}}, {"x": 4, "y": 7, "c": "58:cb:52:d7:b4:d9", "mix": false, "share": {"58:cb:52:d7:b4:d9": 1.0}}, {"x": 4, "y": 8, "c": "58:cb:52:d7:b4:d9", "mix": false, "share": {"58:cb:52:d7:b4:d9": 1.0}}, {"x": 4, "y": 9, "c": "58:cb:52:d7:b4:d9", "mix": false, "share": {"58:cb:52:d7:b4:d9": 1.0}}, {"x": 5, "y": 8, "c": "58:cb:52:d7:b4:d9", "mix": false, "share": {"58:cb:52:d7:b4:d9": 1.0}}, {"x": 6, "y": 7, "c": "58:cb:52:d7:b4:d9", "mix": true, "share": {"58:cb:52:d7:b4:d9": 0.62, "cc:f4:11:55:87:4c": 0.38}}, {"x": 6, "y": 8, "c": "58:cb:52:d7:b4:d9", "mix": false, "share": {"58:cb:52:d7:b4:d9": 1.0}}, {"x": 6, "y": 9, "c": "cc:f4:11:55:87:4c", "mix": true, "share": {"cc:f4:11:55:87:4c": 0.99, "58:cb:52:d7:b4:d9": 0.01}}, {"x": 6, "y": 10, "c": "cc:f4:11:55:87:4c", "mix": false, "share": {"cc:f4:11:55:87:4c": 1.0}}, {"x": 6, "y": 11, "c": "cc:f4:11:55:87:4c", "mix": false, "share": {"cc:f4:11:55:87:4c": 1.0}}, {"x": 6, "y": 12, "c": "cc:f4:11:55:87:4c", "mix": false, "share": {"cc:f4:11:55:87:4c": 1.0}}, {"x": 6, "y": 13, "c": "cc:f4:11:55:87:4c", "mix": false, "share": {"cc:f4:11:55:87:4c": 1.0}}, {"x": 6, "y": 14, "c": "cc:f4:11:55:87:4c", "mix": false, "share": {"cc:f4:11:55:87:4c": 1.0}}, {"x": 7, "y": 7, "c": "cc:f4:11:55:87:4c", "mix": true, "share": {"cc:f4:11:55:87:4c": 0.92, "58:cb:52:d7:b4:d9": 0.08}}, {"x": 7, "y": 8, "c": "cc:f4:11:55:87:4c", "mix": true, "share": {"cc:f4:11:55:87:4c": 0.99, "58:cb:52:d7:b4:d9": 0.01}}, {"x": 7, "y": 9, "c": "cc:f4:11:55:87:4c", "mix": true, "share": {"cc:f4:11:55:87:4c": 0.99, "58:cb:52:d7:b4:d9": 0.01}}, {"x": 7, "y": 10, "c": "cc:f4:11:55:87:4c", "mix": false, "share": {"cc:f4:11:55:87:4c": 1.0}}, {"x": 7, "y": 11, "c": "cc:f4:11:55:87:4c", "mix": false, "share": {"cc:f4:11:55:87:4c": 1.0}}, {"x": 7, "y": 12, "c": "cc:f4:11:55:87:4c", "mix": false, "share": {"cc:f4:11:55:87:4c": 1.0}}, {"x": 7, "y": 14, "c": "cc:f4:11:55:87:4c", "mix": false, "share": {"cc:f4:11:55:87:4c": 1.0}}, {"x": 8, "y": 7, "c": "cc:f4:11:55:87:4c", "mix": true, "share": {"cc:f4:11:55:87:4c": 0.98, "58:cb:52:d7:b4:d9": 0.02}}, {"x": 8, "y": 8, "c": "cc:f4:11:55:87:4c", "mix": false, "share": {"cc:f4:11:55:87:4c": 1.0}}, {"x": 8, "y": 9, "c": "58:cb:52:d7:b4:d9", "mix": true, "share": {"58:cb:52:d7:b4:d9": 0.56, "cc:f4:11:55:87:4c": 0.44}}, {"x": 8, "y": 10, "c": "cc:f4:11:55:87:4c", "mix": true, "share": {"cc:f4:11:55:87:4c": 0.99, "58:cb:52:d7:b4:d9": 0.01}}, {"x": 8, "y": 11, "c": "cc:f4:11:55:87:4c", "mix": true, "share": {"cc:f4:11:55:87:4c": 0.99, "58:cb:52:d7:b4:d9": 0.01}}, {"x": 8, "y": 12, "c": "cc:f4:11:55:87:4c", "mix": false, "share": {"cc:f4:11:55:87:4c": 1.0}}, {"x": 8, "y": 13, "c": "cc:f4:11:55:87:4c", "mix": false, "share": {"cc:f4:11:55:87:4c": 1.0}}, {"x": 8, "y": 14, "c": "cc:f4:11:55:87:4c", "mix": false, "share": {"cc:f4:11:55:87:4c": 1.0}}, {"x": 9, "y": 7, "c": "cc:f4:11:55:87:4c", "mix": true, "share": {"cc:f4:11:55:87:4c": 0.86, "58:cb:52:d7:b4:d9": 0.14}}, {"x": 9, "y": 8, "c": "cc:f4:11:55:87:4c", "mix": true, "share": {"cc:f4:11:55:87:4c": 0.98, "58:cb:52:d7:b4:d9": 0.02}}, {"x": 9, "y": 9, "c": "cc:f4:11:55:87:4c", "mix": false, "share": {"cc:f4:11:55:87:4c": 1.0}}, {"x": 9, "y": 10, "c": "cc:f4:11:55:87:4c", "mix": false, "share": {"cc:f4:11:55:87:4c": 1.0}}, {"x": 9, "y": 11, "c": "cc:f4:11:55:87:4c", "mix": false, "share": {"cc:f4:11:55:87:4c": 1.0}}, {"x": 9, "y": 12, "c": "cc:f4:11:55:87:4c", "mix": false, "share": {"cc:f4:11:55:87:4c": 1.0}}, {"x": 9, "y": 13, "c": "cc:f4:11:55:87:4c", "mix": false, "share": {"cc:f4:11:55:87:4c": 1.0}}, {"x": 9, "y": 14, "c": "cc:f4:11:55:87:4c", "mix": false, "share": {"cc:f4:11:55:87:4c": 1.0}}], "km": [{"x": 0, "y": 0, "c": "C2", "mix": false, "share": {"C2": 1.0}}, {"x": 1, "y": 0, "c": "C2", "mix": false, "share": {"C2": 1.0}}, {"x": 1, "y": 1, "c": "C2", "mix": false, "share": {"C2": 1.0}}, {"x": 1, "y": 2, "c": "C2", "mix": false, "share": {"C2": 1.0}}, {"x": 1, "y": 3, "c": "C2", "mix": false, "share": {"C2": 1.0}}, {"x": 1, "y": 4, "c": "C2", "mix": false, "share": {"C2": 1.0}}, {"x": 1, "y": 5, "c": "C2", "mix": false, "share": {"C2": 1.0}}, {"x": 1, "y": 6, "c": "C0", "mix": false, "share": {"C0": 1.0}}, {"x": 1, "y": 7, "c": "C0", "mix": false, "share": {"C0": 1.0}}, {"x": 1, "y": 8, "c": "C0", "mix": false, "share": {"C0": 1.0}}, {"x": 1, "y": 9, "c": "C0", "mix": false, "share": {"C0": 1.0}}, {"x": 1, "y": 10, "c": "C0", "mix": false, "share": {"C0": 1.0}}, {"x": 2, "y": 7, "c": "C0", "mix": true, "share": {"C0": 0.99, "C2": 0.01}}, {"x": 2, "y": 8, "c": "C0", "mix": false, "share": {"C0": 1.0}}, {"x": 2, "y": 9, "c": "C0", "mix": false, "share": {"C0": 1.0}}, {"x": 3, "y": 8, "c": "C0", "mix": false, "share": {"C0": 1.0}}, {"x": 3, "y": 9, "c": "C0", "mix": true, "share": {"C0": 0.99, "C2": 0.01}}, {"x": 4, "y": 7, "c": "C0", "mix": false, "share": {"C0": 1.0}}, {"x": 4, "y": 8, "c": "C0", "mix": false, "share": {"C0": 1.0}}, {"x": 4, "y": 9, "c": "C0", "mix": false, "share": {"C0": 1.0}}, {"x": 5, "y": 8, "c": "C0", "mix": false, "share": {"C0": 1.0}}, {"x": 6, "y": 7, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 6, "y": 8, "c": "C1", "mix": true, "share": {"C1": 0.98, "C0": 0.02}}, {"x": 6, "y": 9, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 6, "y": 10, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 6, "y": 11, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 6, "y": 12, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 6, "y": 13, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 6, "y": 14, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 7, "y": 7, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 7, "y": 8, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 7, "y": 9, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 7, "y": 10, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 7, "y": 11, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 7, "y": 12, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 7, "y": 14, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 8, "y": 7, "c": "C1", "mix": true, "share": {"C1": 0.99, "C0": 0.01}}, {"x": 8, "y": 8, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 8, "y": 9, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 8, "y": 10, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 8, "y": 11, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 8, "y": 12, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 8, "y": 13, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 8, "y": 14, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 9, "y": 7, "c": "C1", "mix": true, "share": {"C1": 0.99, "C0": 0.01}}, {"x": 9, "y": 8, "c": "C1", "mix": true, "share": {"C1": 0.99, "C0": 0.01}}, {"x": 9, "y": 9, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 9, "y": 10, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 9, "y": 11, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 9, "y": 12, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 9, "y": 13, "c": "C1", "mix": false, "share": {"C1": 1.0}}, {"x": 9, "y": 14, "c": "C1", "mix": false, "share": {"C1": 1.0}}], "proxCounts": {"58:cb:52:d7:b4:d9": {"samples": 1078, "rps": 24}, "cc:f4:11:55:87:4c": {"samples": 2279, "rps": 30}, "cc:f4:11:68:d8:2f": {"samples": 803, "rps": 13}}, "kmCounts": {"C0": {"samples": 1123, "rps": 18}, "C1": {"samples": 2475, "rps": 31}, "C2": {"samples": 562, "rps": 9}}, "proxRank": {"58:cb:52:d7:b4:d9": ["58:cb:52:d7:b4:d9", "cc:f4:11:68:d8:2f", "cc:f4:11:55:87:4c"], "cc:f4:11:55:87:4c": ["cc:f4:11:55:87:4c", "58:cb:52:d7:b4:d9", "cc:f4:11:68:d8:2f"], "cc:f4:11:68:d8:2f": ["cc:f4:11:68:d8:2f", "58:cb:52:d7:b4:d9", "cc:f4:11:55:87:4c"]}, "kmRank": {"C0": ["cc:f4:11:68:d8:2f", "58:cb:52:d7:b4:d9", "cc:f4:11:55:87:4c"], "C1": ["cc:f4:11:55:87:4c", "58:cb:52:d7:b4:d9", "cc:f4:11:68:d8:2f"], "C2": ["cc:f4:11:68:d8:2f", "cc:f4:11:55:87:4c", "58:cb:52:d7:b4:d9"]}, "proxScore": {"cc:f4:11:68:d8:2f": {"cc:f4:11:68:d8:2f": -40.3, "58:cb:52:d7:b4:d9": -55.5, "cc:f4:11:55:87:4c": -68.9}, "58:cb:52:d7:b4:d9": {"cc:f4:11:68:d8:2f": -56.3, "58:cb:52:d7:b4:d9": -41.2, "cc:f4:11:55:87:4c": -57.0}, "cc:f4:11:55:87:4c": {"cc:f4:11:68:d8:2f": -70.4, "58:cb:52:d7:b4:d9": -51.9, "cc:f4:11:55:87:4c": -39.1}}, "kmScore": {"C0": {"cc:f4:11:68:d8:2f": 0.373, "58:cb:52:d7:b4:d9": 0.324, "cc:f4:11:55:87:4c": 0.303}, "C1": {"cc:f4:11:68:d8:2f": 0.262, "58:cb:52:d7:b4:d9": 0.359, "cc:f4:11:55:87:4c": 0.38}, "C2": {"cc:f4:11:68:d8:2f": 0.447, "58:cb:52:d7:b4:d9": 0.255, "cc:f4:11:55:87:4c": 0.299}}, "path": [{"x": 9, "y": 10, "f": {"cc:f4:11:68:d8:2f": {"scan": -69.0, "dist": 19.052, "sigma": 0.256, "ftm": -87.0}, "58:cb:52:d7:b4:d9": {"scan": -54.0, "dist": 8.838, "sigma": 0.191, "ftm": -61.0}, "cc:f4:11:55:87:4c": {"scan": -39.0, "dist": 7.529, "sigma": 0.067, "ftm": -60.0}}, "prox": "cc:f4:11:55:87:4c", "km": "C1"}, {"x": 8, "y": 9, "f": {"cc:f4:11:68:d8:2f": {"scan": -69.0, "dist": 20.81, "sigma": 0.388, "ftm": -90.0}, "58:cb:52:d7:b4:d9": {"scan": -45.0, "dist": 5.938, "sigma": 0.056, "ftm": -54.0}, "cc:f4:11:55:87:4c": {"scan": -43.0, "dist": 9.179, "sigma": 0.097, "ftm": -67.0}}, "prox": "cc:f4:11:55:87:4c", "km": "C1"}, {"x": 7, "y": 8, "f": {"cc:f4:11:68:d8:2f": {"scan": -70.0, "dist": 14.453, "sigma": 0.229, "ftm": -85.0}, "58:cb:52:d7:b4:d9": {"scan": -46.0, "dist": 4.234, "sigma": 0.096, "ftm": -62.0}, "cc:f4:11:55:87:4c": {"scan": -45.0, "dist": 8.857, "sigma": 0.0, "ftm": -54.0}}, "prox": "cc:f4:11:55:87:4c", "km": "C1"}, {"x": 6, "y": 8, "f": {"cc:f4:11:68:d8:2f": {"scan": -67.0, "dist": 14.306, "sigma": 0.066, "ftm": -80.0}, "58:cb:52:d7:b4:d9": {"scan": -44.0, "dist": 3.95, "sigma": 0.061, "ftm": -55.0}, "cc:f4:11:55:87:4c": {"scan": -49.0, "dist": 9.482, "sigma": 0.149, "ftm": -63.0}}, "prox": "58:cb:52:d7:b4:d9", "km": "C1"}, {"x": 5, "y": 8, "f": {"cc:f4:11:68:d8:2f": {"scan": -59.0, "dist": 11.787, "sigma": 0.0, "ftm": -77.0}, "58:cb:52:d7:b4:d9": {"scan": -41.0, "dist": 2.719, "sigma": 0.254, "ftm": -57.0}, "cc:f4:11:55:87:4c": {"scan": -56.0, "dist": 10.537, "sigma": 0.071, "ftm": -78.0}}, "prox": "58:cb:52:d7:b4:d9", "km": "C0"}, {"x": 4, "y": 8, "f": {"cc:f4:11:68:d8:2f": {"scan": -57.0, "dist": 12.373, "sigma": 0.095, "ftm": -81.0}, "58:cb:52:d7:b4:d9": {"scan": -37.0, "dist": 2.612, "sigma": 0.2, "ftm": -53.0}, "cc:f4:11:55:87:4c": {"scan": -53.0, "dist": 13.701, "sigma": 0.11, "ftm": -75.0}}, "prox": "58:cb:52:d7:b4:d9", "km": "C0"}, {"x": 3, "y": 8, "f": {"cc:f4:11:68:d8:2f": {"scan": -60.0, "dist": 11.943, "sigma": 0.15, "ftm": -75.0}, "58:cb:52:d7:b4:d9": {"scan": -48.0, "dist": 2.797, "sigma": 0.147, "ftm": -52.0}, "cc:f4:11:55:87:4c": {"scan": -60.0, "dist": 11.113, "sigma": 0.157, "ftm": -79.0}}, "prox": "58:cb:52:d7:b4:d9", "km": "C0"}, {"x": 2, "y": 8, "f": {"cc:f4:11:68:d8:2f": {"scan": -50.0, "dist": 13.164, "sigma": 0.05, "ftm": -71.0}, "58:cb:52:d7:b4:d9": {"scan": -43.0, "dist": 3.481, "sigma": 0.05, "ftm": -53.0}, "cc:f4:11:55:87:4c": {"scan": -62.0, "dist": 14.335, "sigma": 0.107, "ftm": -76.0}}, "prox": "58:cb:52:d7:b4:d9", "km": "C0"}, {"x": 1, "y": 7, "f": {"cc:f4:11:68:d8:2f": {"scan": -43.0, "dist": 9.912, "sigma": 0.095, "ftm": -56.0}, "58:cb:52:d7:b4:d9": {"scan": -42.0, "dist": 3.913, "sigma": 0.057, "ftm": -49.0}, "cc:f4:11:55:87:4c": {"scan": -64.0, "dist": 11.904, "sigma": 0.095, "ftm": -76.0}}, "prox": "58:cb:52:d7:b4:d9", "km": "C0"}, {"x": 1, "y": 6, "f": {"cc:f4:11:68:d8:2f": {"scan": -41.0, "dist": 8.535, "sigma": 0.1, "ftm": -57.0}, "58:cb:52:d7:b4:d9": {"scan": -46.0, "dist": 4.644, "sigma": 0.177, "ftm": -53.0}, "cc:f4:11:55:87:4c": {"scan": -63.0, "dist": 15.771, "sigma": 1.0, "ftm": -74.0}}, "prox": "cc:f4:11:68:d8:2f", "km": "C0"}, {"x": 1, "y": 5, "f": {"cc:f4:11:68:d8:2f": {"scan": -40.0, "dist": 7.128, "sigma": 0.229, "ftm": -49.0}, "58:cb:52:d7:b4:d9": {"scan": -50.0, "dist": 2.903, "sigma": 0.115, "ftm": -55.0}, "cc:f4:11:55:87:4c": {"scan": -69.0, "dist": 12.577, "sigma": 0.0, "ftm": -66.0}}, "prox": "cc:f4:11:68:d8:2f", "km": "C2"}, {"x": 1, "y": 4, "f": {"cc:f4:11:68:d8:2f": {"scan": -39.0, "dist": 7.568, "sigma": 0.287, "ftm": -55.0}, "58:cb:52:d7:b4:d9": {"scan": -56.0, "dist": 4.238, "sigma": 0.095, "ftm": -55.0}, "cc:f4:11:55:87:4c": {"scan": -69.0, "dist": 16.636, "sigma": 0.0, "ftm": -73.0}}, "prox": "cc:f4:11:68:d8:2f", "km": "C2"}], "nTrain": 4160, "nVal": 1040};
+const AP = {}; D.aps.forEach(a => AP[a.mac] = a);
+const MACS = D.aps.map(a => a.mac);
+const APCOL = { [MACS[0]]: '#1f77b4', [MACS[1]]: '#d62728', [MACS[2]]: '#2ca02c' };
+const APLIGHT = { [MACS[0]]: '#d6e6f5', [MACS[1]]: '#f7d4d4', [MACS[2]]: '#d5efd5' };
+const KMCOL = { C0: '#8e5bb5', C1: '#ef8a17', C2: '#17a2b8' };
+const KMLIGHT = { C0: '#e6dbf0', C1: '#fde3c6', C2: '#cdeef3' };
+const SK = 'https://scikit-learn.org/stable/modules/';
+const NS = 'http://www.w3.org/2000/svg';
+const st = { stage: 'measure', pipe: 'prox', clf: 'KNN', i: 0, zone: null, nRtt: 1, nRssi: 2, sigma: false, ftm: false, playing: null, fold: 0 };
+
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const $ = id => document.getElementById(id);
+
+// ---------- helpers on the current pipeline ----------
+const zonesOf = () => st.pipe === 'prox' ? D.prox : D.km;
+const colOf = z => st.pipe === 'prox' ? APCOL[z] : KMCOL[z];
+const lightOf = z => st.pipe === 'prox' ? APLIGHT[z] : KMLIGHT[z];
+const zoneName = z => st.pipe === 'prox' ? `Zone of ${AP[z].name}` : `Cluster ${z}`;
+const rankOf = z => (st.pipe === 'prox' ? D.proxRank : D.kmRank)[z];
+const countsOf = z => (st.pipe === 'prox' ? D.proxCounts : D.kmCounts)[z];
+const phoneZone = () => st.pipe === 'prox' ? D.path[st.i].prox : D.path[st.i].km;
+const focusZone = () => st.zone || phoneZone();
+const zoneLow = z => st.pipe === 'prox' ? `zone of ${AP[z].name}` : `cluster ${z}`;
+const zoneKeys = () => st.pipe === 'prox' ? MACS : ['C0', 'C1', 'C2'];
+
+// ---------- static map layers ----------
+const cells = {};
+D.prox.forEach(rp => {
+  const k = rp.x + ',' + rp.y;
+  const r = el('rect', { x: rp.x - .5, y: rp.y - .5, width: 1, height: 1, class: 'cell', fill: '#eef1f5', stroke: '#fff', 'stroke-width': .06 }, $('gCells'));
+  const d = el('circle', { cx: rp.x, cy: rp.y, r: .12, class: 'dot', fill: '#7d8791' }, $('gCells'));
+  const ring = el('circle', { cx: rp.x, cy: rp.y, r: .34, fill: 'none', stroke: '#1a1a1a', 'stroke-width': .05, opacity: 0 }, $('gCells'));
+  r.addEventListener('click', () => { const z = zonesOf().find(q => q.x === rp.x && q.y === rp.y).c; st.zone = z; render(); });
+  cells[k] = { r, d, ring, x: rp.x, y: rp.y };
+});
+// path polyline
+el('polyline', { points: D.path.map(p => p.x + ',' + p.y).join(' '), fill: 'none', stroke: '#1a1a1a', 'stroke-width': .07, 'stroke-dasharray': '.15 .12', opacity: .45 }, $('gPath'));
+D.path.forEach(p => el('circle', { cx: p.x, cy: p.y, r: .07, fill: '#1a1a1a', opacity: .45 }, $('gPath')));
+// routers
+D.aps.forEach(a => {
+  const g = el('g', { transform: `translate(${a.x},${a.y})` }, $('gAps'));
+  el('line', { x1: -.18, y1: -.12, x2: -.26, y2: -.55, stroke: '#1a1a1a', 'stroke-width': .07, 'stroke-linecap': 'round' }, g);
+  el('line', { x1: .18, y1: -.12, x2: .26, y2: -.55, stroke: '#1a1a1a', 'stroke-width': .07, 'stroke-linecap': 'round' }, g);
+  el('rect', { x: -.48, y: -.2, width: .96, height: .44, rx: .1, fill: APCOL[a.mac], stroke: '#1a1a1a', 'stroke-width': .04 }, g);
+  [-.2, 0, .2].forEach(dx => el('circle', { cx: dx, cy: .02, r: .045, fill: '#fff' }, g));
+  const t = el('text', { x: a.mac === MACS[0] ? .7 : (a.mac === MACS[2] ? -.7 : 0), y: a.mac === MACS[1] ? -.75 : .17,
+    'text-anchor': a.mac === MACS[0] ? 'start' : (a.mac === MACS[2] ? 'end' : 'middle'), 'font-size': .58, 'font-weight': 700, fill: APCOL[a.mac] }, g);
+  t.textContent = a.name;
+});
+el('defs', {}, $('map')).innerHTML = '<marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#111"/></marker>';
+
+// ---------- dynamic map ----------
+function drawMap() {
+  const s = st.stage, zs = zonesOf(), fz = focusZone();
+  zs.forEach(rp => {
+    const c = cells[rp.x + ',' + rp.y];
+    let fill = '#eef1f5', dot = '#7d8791', op = 1, r = .12, ring = 0, cls = false;
+    if (s === 'cluster') { fill = lightOf(rp.c); dot = colOf(rp.c); ring = rp.mix ? 1 : 0; r = .15; }
+    if (s === 'fs' || s === 'clf') {
+      fill = rp.c === fz ? lightOf(rp.c) : '#f4f5f7'; dot = rp.c === fz ? colOf(rp.c) : '#c3c9d0'; r = rp.c === fz ? .15 : .1;
+      if (s === 'clf' && rp.c === fz) cls = true;
+    }
+    c.r.setAttribute('fill', fill); c.d.setAttribute('fill', dot); c.d.setAttribute('r', r); c.r.style.opacity = op;
+    c.ring.setAttribute('opacity', ring); c.d.classList.toggle('cls', cls);
+  });
+  // phone
+  const p = D.path[st.i];
+  $('phone').style.transform = `translate(${p.x + .55}px, ${p.y - .2}px)`;
+  // links and ripples
+  const L = $('gLinks'), Rg = $('gRipples'), B = $('gBadges');
+  L.innerHTML = ''; Rg.innerHTML = ''; B.innerHTML = '';
+  const px = p.x + .55, py = p.y - .2;
+  const showBeacons = s === 'measure' || s === 'fs';
+  if (showBeacons) D.aps.forEach((a, k) => [0, .8, 1.6].forEach(dl => {
+    const c = el('circle', { cx: a.x, cy: a.y, r: .3, class: 'ripple', stroke: APCOL[a.mac] }, Rg); c.style.animationDelay = (dl + k * .3) + 's'; }));
+  if (s === 'measure') {
+    D.aps.forEach(a => el('line', { x1: a.x, y1: a.y + .25, x2: px, y2: py, class: 'rssi' }, L));
+  }
+  if (s === 'fs' || s === 'clf') {
+    const rk = rankOf(fz);
+    rk.forEach((mac, k) => {
+      const a = AP[mac];
+      if (s === 'fs') {
+        if (k < st.nRssi) el('line', { x1: a.x, y1: a.y + .25, x2: px, y2: py, class: 'rssi' }, L);
+        if (k < st.nRtt) el('line', { x1: px, y1: py, x2: a.x, y2: a.y + .3, class: 'rtt', 'marker-end': 'url(#ah)', 'marker-start': 'url(#ah)' }, L);
+      }
+      const g = el('g', { class: 'badge', transform: `translate(${a.x + .62},${a.y - .5})` }, B);
+      el('circle', { r: .34, fill: '#1a1a1a', stroke: '#fff', 'stroke-width': .05 }, g);
+      const t = el('text', { 'text-anchor': 'middle', y: .18 }, g); t.textContent = k + 1;
+    });
+  }
+}
+
+// ---------- legend ----------
+function legend() {
+  const s = st.stage, Lg = $('legend');
+  if (s === 'measure') Lg.innerHTML = `<span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#7a828c" stroke-width="2" stroke-dasharray="4 4"/></svg>beacons heard by the phone</span><span><svg width="26" height="10"><line x1="0" y1="5" x2="26" y2="5" stroke="#1a1a1a" stroke-width="2" stroke-dasharray="3 3" opacity=".5"/></svg>Path 1, walked by the user</span><span><span class="sw" style="background:#eef1f5;border:1px solid #ccd"></span>reference point of the radio map</span>`;
+  else if (s === 'cluster') Lg.innerHTML = zoneKeys().map(z => `<span><span class="sw" style="background:${colOf(z)}"></span>${zoneName(z)}</span>`).join('') + `<span><svg width="18" height="18"><circle cx="9" cy="9" r="7" fill="none" stroke="#1a1a1a" stroke-width="1.6"/></svg>samples of this point fall in more than one zone</span>`;
+  else if (s === 'fs') Lg.innerHTML = `<span><svg width="30" height="10"><line x1="0" y1="5" x2="30" y2="5" stroke="#111" stroke-width="2.5" stroke-dasharray="6 3"/></svg>RTT exchange (active)</span><span><svg width="30" height="10"><line x1="0" y1="5" x2="30" y2="5" stroke="#7a828c" stroke-width="2" stroke-dasharray="4 4"/></svg>scan RSSI (passive)</span><span><svg width="18" height="18"><circle cx="9" cy="9" r="8" fill="#1a1a1a"/><text x="9" y="13" font-size="11" text-anchor="middle" fill="#fff" font-weight="700">1</text></svg>AP rank in the zone</span>`;
+  else Lg.innerHTML = `<span><span class="sw" style="background:${colOf(focusZone())}"></span>reference points = classes of the ${zoneLow(focusZone())} model</span>`;
+}
+
+// ---------- panel content ----------
+const code = s => `<pre>${s}</pre>`;
+const link = (t, u) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
+function fmt(v, d) { return (Math.round(v * 10 ** d) / 10 ** d).toFixed(d); }
+
+function panelMeasure() {
+  const p = D.path[st.i];
+  const rows = [['Scan RSSI (dBm)', 'scan', 0, 'pas', 'passive'], ['RTT distance (m)', 'dist', 3, 'act', 'active'], ['σ of RTT distance (m)', 'sigma', 3, 'act', 'active'], ['FTM RSSI (dBm)', 'ftm', 0, 'act', 'active']];
+  return `<h2>What the phone measures</h2>
+  <p>For every AP the phone can collect four features. The scan RSSI comes from the beacons every AP broadcasts, so it costs no traffic. The other three come from an FTM exchange (IEEE 802.11mc) between this phone and this AP.</p>
+  <h3>Point ${st.i + 1} of Path 1 at (${p.x}, ${p.y})</h3>
+  <table><tr><th>Feature</th>${D.aps.map(a => `<th style="color:${APCOL[a.mac]}">${a.name}</th>`).join('')}</tr>
+  ${rows.map(r => `<tr><td>${r[0]}<span class="tag ${r[3]}">${r[4]}</span></td>${MACS.map(m => `<td>${fmt(p.f[m][r[1]], r[2])}</td>`).join('')}</tr>`).join('')}</table>
+  <p class="muted" style="font-size:14.5px">Real values measured while walking Path 1. These samples are not part of the radio map.</p>
+  <h3>Radio map used for training</h3>
+  <div class="kv"><b>Reference points</b><span>52, on a 1 m grid</span><b>Samples</b><span>100 per reference point, 5,200 in total</span><b>Device</b><span>Google Pixel 4a (5G)</span><b>APs</b><span>3, most paths through walls (NLoS)</span></div>
+  <div class="note">Every RTT AP adds FTM frames per user, so the IPS ranges as few APs as possible and completes the fingerprint with passive scan RSSI.</div>
+  <p>${link('Android Wi-Fi RTT API', 'https://developer.android.com/develop/connectivity/wifi/wifi-rtt')}</p>`;
+}
+
+function panelCluster() {
+  const keys = zoneKeys();
+  const table = `<table><tr><th>Zone</th><th>Reference points</th><th>Training samples</th></tr>${keys.map(z => `<tr><td style="color:${colOf(z)};font-weight:700">${zoneName(z)}</td><td>${countsOf(z).rps}</td><td>${countsOf(z).samples}</td></tr>`).join('')}</table>`;
+  if (st.pipe === 'prox') return `<h2>Clustering by proximity</h2>
+  <p>Each sample goes to the zone of the AP heard with the strongest scan RSSI. With 3 APs there are 3 zones, and each zone gets its own smaller model.</p>
+  ${code(`<span class="c"># no parameters to fit</span>\nzone = argmax(scan RSSI of AP1, AP2, AP3)`)}
+  <div class="kv"><b>Input</b><span>scan RSSI of the 3 APs (passive)</span><b>Phone now</b><span style="color:${colOf(phoneZone())};font-weight:700">${zoneName(phoneZone())}</span></div>
+  <h3>Zones in the training set</h3>${table}
+  <div class="note">Near the borders RSSI fluctuates, so samples of one reference point can fall in different zones (ringed points). A reference point can therefore be a class in more than one zone.</div>`;
+  return `<h2>Clustering with K-Means</h2>
+  <p>K-Means groups the samples by their whole scan RSSI vector instead of only the strongest AP. k = 3 keeps the same number of zones as proximity.</p>
+  ${code(`scaler = <span class="k">StandardScaler</span>().fit(scan_rssi_train)\nkm = <span class="k">KMeans</span>(n_clusters=<span class="s">3</span>, n_init=<span class="s">10</span>, random_state=<span class="s">42</span>)\nkm.fit(scaler.transform(scan_rssi_train))\nzone = km.predict(scaler.transform(scan_rssi_new))`)}
+  <div class="kv"><b>Input</b><span>scan RSSI of the 3 APs, standardised</span><b>Distance</b><span>Euclidean</span><b>Phone now</b><span style="color:${colOf(phoneZone())};font-weight:700">${zoneName(phoneZone())}</span></div>
+  <h3>Clusters in the training set</h3>${table}
+  <p>${link('scikit-learn KMeans', SK + 'generated/sklearn.cluster.KMeans.html')} · ${link('StandardScaler', SK + 'generated/sklearn.preprocessing.StandardScaler.html')}</p>`;
+}
+
+function featureChips(rk) {
+  const ch = [];
+  rk.slice(0, st.nRtt).forEach(m => {
+    ch.push(`<span class="chip" style="background:${APCOL[m]}">d<sub>RTT</sub> ${AP[m].name}</span>`);
+    if (st.sigma) ch.push(`<span class="chip" style="background:${APCOL[m]}">σ ${AP[m].name}</span>`);
+    if (st.ftm) ch.push(`<span class="chip" style="background:${APCOL[m]}">RSSI<sub>FTM</sub> ${AP[m].name}</span>`);
+  });
+  rk.slice(0, st.nRssi).forEach(m => ch.push(`<span class="chip rssi" style="color:${APCOL[m]}">RSSI<sub>scan</sub> ${AP[m].name}</span>`));
+  return ch.join('');
+}
+
+function panelFS() {
+  const z = focusZone(), rk = rankOf(z);
+  const sc = (st.pipe === 'prox' ? D.proxScore : D.kmScore)[z];
+  const vals = rk.map(m => sc[m]);
+  const width = v => st.pipe === 'prox' ? Math.max(5, (v + 100) / 70 * 100) : v / 0.5 * 100;
+  const ranking = rk.map((m, k) => `<div class="rank"><span class="pos">${k + 1}.</span><span class="who" style="color:${APCOL[m]}">${AP[m].name}</span><div class="bar-bg"><div class="bar-fg" style="width:${width(sc[m])}%;background:${APCOL[m]}"></div></div><span>${st.pipe === 'prox' ? fmt(sc[m], 1) + ' dBm' : fmt(sc[m], 3)}</span></div>`).join('');
+  const method = st.pipe === 'prox'
+    ? `<p>APs are ranked by their <b>mean scan RSSI</b> inside the zone, strongest first.</p>${code(`ranking = scan_rssi[zone].mean().sort_values(ascending=<span class="s">False</span>)`)}`
+    : `<p>An <b>Extra Trees</b> ensemble learns to tell the reference points of the cluster apart. Each AP scores the importance of its RTT distance plus its scan RSSI.</p>${code(`et = <span class="k">ExtraTreesClassifier</span>(n_estimators=<span class="s">100</span>, random_state=<span class="s">42</span>, n_jobs=<span class="s">-1</span>)\net.fit(X[zone][[d_RTT, RSSI_scan of every AP]], reference_point)\nscore[AP] = importance(d_RTT AP) + importance(RSSI_scan AP)`)}<p>${link('scikit-learn ExtraTreesClassifier', SK + 'generated/sklearn.ensemble.ExtraTreesClassifier.html')}</p>`;
+  return `<h2>Feature selection in the ${zoneLow(z)}</h2>
+  ${method}
+  <h3>AP ranking ${st.zone ? '' : '<span class="muted" style="font-weight:400">(zone of the phone; click the map to inspect another)</span>'}</h3>${ranking}
+  <h3>Build the fingerprint</h3>
+  <p class="muted">The first <b>n<sub>RTT</sub></b> APs of the ranking are ranged with RTT; the first <b>n<sub>RSSI</sub></b> APs give their scan RSSI.</p>
+  <div class="ctrl"><label>RTT APs n<sub>RTT</sub></label><input type="range" min="1" max="3" value="${st.nRtt}" id="cRtt"><b>${st.nRtt}</b></div>
+  <div class="ctrl"><label>Scan RSSI APs n<sub>RSSI</sub></label><input type="range" min="0" max="3" value="${st.nRssi}" id="cRssi"><b>${st.nRssi}</b></div>
+  <div class="ctrl"><label>Add σ of RTT APs</label><input type="checkbox" id="cSig" ${st.sigma ? 'checked' : ''}><span></span></div>
+  <div class="ctrl"><label>Add FTM RSSI of RTT APs</label><input type="checkbox" id="cFtm" ${st.ftm ? 'checked' : ''}><span></span></div>
+  <div class="chips">${featureChips(rk)}</div>
+  <p class="muted" style="font-size:14.5px">Explored in the notebook: n<sub>RTT</sub> ∈ {1, 2, 3}, n<sub>RSSI</sub> ∈ {0, 1, 2, 3}, with and without σ. The baseline uses 1 RTT AP with σ and FTM RSSI.</p>`;
+}
+
+function panelClf() {
+  const z = focusZone(), cnt = countsOf(z);
+  const knn = `<h2>Classification with KNN</h2>
+  <p>Each zone has its own classifier and every reference point of the zone is one class. KNN standardises the features (metres and dBm have different scales) and lets the 5 nearest training fingerprints vote.</p>
+  ${code(`clf = <span class="k">make_pipeline</span>(\n    <span class="k">StandardScaler</span>(),\n    <span class="k">KNeighborsClassifier</span>(n_neighbors=<span class="s">min(5, n_samples)</span>)\n)\n<span class="c"># defaults: weights='uniform', metric='minkowski', p=2 (Euclidean)</span>`)}
+  <p>${link('KNeighborsClassifier', SK + 'generated/sklearn.neighbors.KNeighborsClassifier.html')} · ${link('make_pipeline', SK + 'generated/sklearn.pipeline.make_pipeline.html')} · ${link('StandardScaler', SK + 'generated/sklearn.preprocessing.StandardScaler.html')}</p>`;
+  const dt = `<h2>Classification with a Decision Tree</h2>
+  <p>Each zone has its own classifier and every reference point of the zone is one class. The tree learns threshold rules on single features, so it needs no scaling.</p>
+  ${code(`clf = <span class="k">DecisionTreeClassifier</span>(random_state=<span class="s">42</span>)\n<span class="c"># defaults: criterion='gini', max_depth=None,</span>\n<span class="c">#           min_samples_split=2, min_samples_leaf=1</span>`)}
+  <p>${link('DecisionTreeClassifier', SK + 'generated/sklearn.tree.DecisionTreeClassifier.html')}</p>`;
+  const sketch = st.clf === 'KNN'
+    ? `<svg viewBox="0 0 220 130" width="100%"><g fill="#4c72b0">${[[30,30],[42,40],[36,52],[52,28]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4"/>`).join('')}</g><g fill="#dd8452">${[[150,95],[165,88],[158,108],[172,100]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4"/>`).join('')}</g><g fill="#8172b3">${[[100,60],[112,70],[95,75],[118,56],[106,82]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4"/>`).join('')}</g><circle cx="108" cy="68" r="22" fill="none" stroke="#1a1a1a" stroke-dasharray="3 3"/><text x="108" y="73" font-size="16" text-anchor="middle">★</text><text x="5" y="126" font-size="11" fill="#5b6470">5 nearest neighbours vote</text></svg>`
+    : `<svg viewBox="0 0 220 130" width="100%"><rect x="10" y="8" width="90" height="60" fill="#4c72b0" opacity=".15"/><rect x="10" y="68" width="90" height="48" fill="#8172b3" opacity=".15"/><rect x="100" y="8" width="110" height="108" fill="#dd8452" opacity=".15"/><line x1="100" y1="8" x2="100" y2="116" stroke="#1a1a1a"/><line x1="10" y1="68" x2="100" y2="68" stroke="#1a1a1a"/><g fill="#4c72b0">${[[30,30],[42,40],[60,28]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4"/>`).join('')}</g><g fill="#8172b3">${[[40,90],[60,96],[75,84]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4"/>`).join('')}</g><g fill="#dd8452">${[[150,60],[165,80],[140,95]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4"/>`).join('')}</g><text x="105" y="126" font-size="11" fill="#5b6470" text-anchor="middle">threshold rules split the feature space</text></svg>`;
+  const folds = [0,1,2,3,4].map(r => `<div class="fold ${r === st.fold ? 'cur' : ''}"><span>Run ${r + 1}</span>${[0,1,2,3,4].map(c => `<div class="${c === r ? 'val' : ''}"></div>`).join('')}</div>`).join('');
+  return `${st.clf === 'KNN' ? knn : dt}
+  <div class="grid2"><div class="mini">${sketch}</div><div class="mini"><div class="kv"><b>Model of</b><span style="color:${colOf(z)};font-weight:700">${zoneName(z)}</span><b>Classes</b><span>${cnt.rps} reference points</span><b>Training samples</b><span>${cnt.samples}</span><b>Output</b><span>reference point (x, y)</span></div></div></div>
+  <h3>Training and validation</h3>
+  ${code(`X_train, X_val = <span class="k">train_test_split</span>(X, test_size=<span class="s">0.2</span>,\n    stratify=reference_point, random_state=<span class="s">42</span>)   <span class="c"># ${D.nTrain} / ${D.nVal} samples</span>\ncv = <span class="k">StratifiedKFold</span>(n_splits=<span class="s">5</span>, shuffle=<span class="s">True</span>, random_state=<span class="s">42</span>)`)}
+  <div class="grid2"><div><div class="folds">${folds}</div><div class="legend" style="margin-top:4px"><span><span class="sw" style="background:#dfe3e8"></span>train</span><span><span class="sw" style="background:#007bc0"></span>validate</span></div></div>
+  <div><p style="margin-top:0">Every fold keeps 20 of the 100 samples of each reference point. Each run trains clustering, feature selection and classifier on four folds and validates on the fifth; the notebook reports the mean Accuracy and RMSE of the five runs.</p></div></div>
+  <p>${link('train_test_split', SK + 'generated/sklearn.model_selection.train_test_split.html')} · ${link('StratifiedKFold', SK + 'generated/sklearn.model_selection.StratifiedKFold.html')} · ${link('Cross-validation guide', SK + 'cross_validation.html')}</p>`;
+}
+
+function bindPanel() {
+  const r = $('cRtt'); if (r) r.oninput = e => { st.nRtt = +e.target.value; render(); };
+  const s = $('cRssi'); if (s) s.oninput = e => { st.nRssi = +e.target.value; render(); };
+  const g = $('cSig'); if (g) g.onchange = e => { st.sigma = e.target.checked; render(); };
+  const f = $('cFtm'); if (f) f.onchange = e => { st.ftm = e.target.checked; render(); };
+}
+
+function render() {
+  document.querySelectorAll('.stage[data-s]').forEach(b => b.classList.toggle('on', b.dataset.s === st.stage));
+  document.querySelectorAll('#pipeSel button').forEach(b => b.classList.toggle('on', b.dataset.p === st.pipe));
+  document.querySelectorAll('#clfSel button').forEach(b => b.classList.toggle('on', b.dataset.c === st.clf));
+  const p = D.path[st.i];
+  $('step').value = st.i; $('stepLbl').textContent = `Path 1 · point ${st.i + 1} of 12 at (${p.x}, ${p.y})`;
+  drawMap(); legend();
+  const P = { measure: panelMeasure, cluster: panelCluster, fs: panelFS, clf: panelClf }[st.stage];
+  $('panel').innerHTML = P(); bindPanel();
+}
+
+// ---------- events ----------
+document.querySelectorAll('.stage[data-s]').forEach(b => b.onclick = () => { st.stage = b.dataset.s; st.zone = null; render(); });
+document.querySelectorAll('#pipeSel button').forEach(b => b.onclick = () => { st.pipe = b.dataset.p; st.zone = null; render(); });
+document.querySelectorAll('#clfSel button').forEach(b => b.onclick = () => { st.clf = b.dataset.c; if (st.stage !== 'clf') st.stage = 'clf'; render(); });
+const go = i => { st.i = (i + 12) % 12; st.zone = null; render(); };
+$('prev').onclick = () => go(st.i - 1); $('next').onclick = () => go(st.i + 1);
+$('step').oninput = e => go(+e.target.value);
+$('play').onclick = () => {
+  if (st.playing) { clearInterval(st.playing); st.playing = null; $('play').textContent = '▶ Walk'; return; }
+  $('play').textContent = '⏸ Pause'; st.playing = setInterval(() => go(st.i + 1), 1600);
+};
+setInterval(() => { st.fold = (st.fold + 1) % 5; if (st.stage === 'clf') document.querySelectorAll('.fold').forEach((f, r) => f.classList.toggle('cur', r === st.fold)); }, 1300);
+if (location.hash.length > 1) { const [a, b, c, d] = location.hash.slice(1).split(','); if (a) st.stage = a; if (b) st.pipe = b; if (c) st.clf = c; if (d) st.i = +d; }
+render();
+</script>
+</body>
+</html>

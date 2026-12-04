@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AP map · RSSI / RTT per reference point</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light;
+    --surface-0: #f6f7f9;
+    --surface-1: #ffffff;
+    --border: #e3e5e8;
+    --grid: #eeeff1;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --accent: #257de0;
+    --selected: #e8590c;
+    --ap-ink: #191919;
+    --missing: #9c9c9c;
+    --rp-ring: #ffffff;
+    --shadow: 0 1px 2px rgba(16,24,40,.06), 0 4px 16px rgba(16,24,40,.06);
+    /* Viridis, low -> high */
+    --seq: #440154,#443983,#31688e,#21918c,#35b779,#90d743,#fde725;
+    /* diverging, for the signed RTT error: blue (too short) <- grey 0 -> red (too long) */
+    --div: #0e3d7e,#338ced,#9dc8f7,#efefef,#f5a3a3,#ec4647,#9b1c1d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --surface-0: #111111;
+      --surface-1: #191919;
+      --border: #2c2c2c;
+      --grid: #262626;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --accent: #338ced;
+      --selected: #fd7e14;
+      --ap-ink: #efefef;
+      --missing: #6b6b6b;
+      --rp-ring: #191919;
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.3);
+      --div: #9dc8f7,#338ced,#1757ac,#383838,#a32a2b,#eb6263,#f5a3a3;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--surface-0); color: var(--text-primary);
+    font: 14px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .toolbar {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
+    padding: 12px 24px; background: color-mix(in srgb, var(--surface-1) 85%, transparent);
+    backdrop-filter: blur(10px); border-bottom: 1px solid var(--border);
+  }
+  .brand { font-weight: 600; letter-spacing: -.01em; margin-right: auto; }
+  .brand small { display: block; font-weight: 400; color: var(--text-secondary); font-size: 12px; }
+  .field { display: flex; flex-direction: column; gap: 3px; }
+  .field label {
+    font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--text-secondary);
+  }
+  select {
+    appearance: none; -webkit-appearance: none;
+    font: inherit; font-weight: 500; color: var(--text-primary);
+    background: var(--surface-1) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 11px center;
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 32px 7px 11px; min-width: 120px; cursor: pointer;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  select:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+  select:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+  main { max-width: 1180px; margin: 24px auto; padding: 0 24px; }
+  .card {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: var(--shadow); padding: 18px 20px 8px;
+  }
+  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  h1 { font-size: 17px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+  .sub { color: var(--text-secondary); font-size: 13px; margin-top: 2px; }
+  .sub code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 14px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--text-primary); }
+  .legend li { display: flex; align-items: center; gap: 6px; }
+  .legend svg { flex: none; }
+  .legend .coords { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .legend .sel { font-weight: 600; }
+  .chart-wrap { position: relative; }
+  #chart { width: 100%; height: 620px; }
+  .empty {
+    position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
+    color: var(--text-secondary); font-size: 15px; opacity: 0; transition: opacity .3s;
+  }
+  .empty.on { opacity: 1; }
+  .empty span { background: var(--surface-1); padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; }
+  .stats { display: flex; gap: 28px; flex-wrap: wrap; margin: 0 0 4px; font-size: 13px; color: var(--text-secondary); }
+  .stats b { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
+  footer { color: var(--text-secondary); font-size: 12px; margin: 12px 4px 32px; }
+</style>
+</head>
+<body>
+<header class="toolbar">
+  <div class="brand">AP coverage map<small>Mean / median / std / missing per reference point</small></div>
+  <div class="field"><label for="ap">AP</label><select id="ap"></select></div>
+  <div class="field"><label for="metric">Metric</label><select id="metric"></select></div>
+  <div class="field"><label for="stat">Statistic</label><select id="stat"></select></div>
+</header>
+
+<main>
+  <section class="card">
+    <div class="head">
+      <div>
+        <h1 id="title"></h1>
+        <div class="sub" id="subtitle"></div>
+      </div>
+      <div class="stats" id="stats"></div>
+    </div>
+    <ul class="legend" id="legend"></ul>
+    <div class="chart-wrap">
+      <div id="chart"></div>
+      <div class="empty" id="empty"><span></span></div>
+    </div>
+  </section>
+  <footer>Hover a square to see every statistic of that reference point. The y axis points down, as in the floor plan.
+    AP4–AP6 have no documented position.<br>
+    <b>RTT_error</b> = RTT distance − true distance on the floor plan (AP1–AP3 only): red means the RTT is too long, blue too short.
+    <b>RTT_abs_error</b> is its absolute value.</footer>
+</main>
+
+<script>
+const DATA = /*__DATA__*/null;
+const { APS, AP_MAC, AP_COORDS, METRICS, METRIC_UNIT, STATS, ERROR_METRICS, DIVERGING_METRICS, rp } = DATA;
+
+const $ = id => document.getElementById(id);
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const fill = (sel, opts, val) => { sel.innerHTML = opts.map(o => `<option value="${o}">${o}</option>`).join(''); sel.value = val; };
+fill($('ap'), APS, APS[0]);
+fill($('metric'), METRICS, 'RSSI');
+fill($('stat'), STATS, 'mean');
+const apLabel = ap => `${ap} · ${AP_MAC[ap]}`;
+[...$('ap').options].forEach(o => o.textContent = apLabel(o.value));
+
+const fmt = (v, unit) => v == null ? '–' : unit === '%' ? `${(v * 100).toFixed(0)}%` : `${v.toFixed(2)} ${unit}`;
+const star = (color, size, ring) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z" fill="${color}" stroke="${ring}" stroke-width="1.2"/></svg>`;
+const cross = c => `<svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" stroke="${c}" stroke-width="2" stroke-linecap="round"/></svg>`;
+
+let first = true;
+
+function render() {
+  const ap = $('ap').value, metric = $('metric').value, stat = $('stat').value;
+  const d = rp[ap], col = `${metric}_${stat}`;
+  const unit = stat === 'missing' ? '%' : METRIC_UNIT[metric];
+  const mu = METRIC_UNIT[metric];
+
+  const ok = d[col].map(v => v != null);
+  const pick = (arr, keep) => arr.filter((_, i) => ok[i] === keep);
+  const vals = pick(d[col], true);
+  const custom = d.x.map((_, i) => STATS.map(s => d[`${metric}_${s}`][i])).filter((_, i) => ok[i]);
+
+  const noData = vals.length === 0;
+  const lo = noData ? 0 : Math.min(...vals), hi = noData ? 1 : Math.max(...vals);
+  // signed error: diverging scale centred on 0; everything else: Viridis
+  const diverging = DIVERGING_METRICS.includes(metric) && (stat === 'mean' || stat === 'median');
+  const lim = Math.max(Math.abs(lo), Math.abs(hi));
+  const [cmin, cmax] = diverging ? [-lim, lim] : [lo, hi];
+  const ramp = css(diverging ? '--div' : '--seq').split(',').map(s => s.trim());
+  const colorscale = ramp.map((c, i) => [i / (ramp.length - 1), c]);
+  const text = css('--text-primary'), text2 = css('--text-secondary'), surface = css('--surface-1');
+  // error metrics have no data at APs without a known position: hide the "never measured" crosses
+  const hideMissing = noData && ERROR_METRICS.includes(metric);
+
+  const traces = [
+    {
+      type: 'scatter', mode: 'markers', name: 'RP', showlegend: false,
+      x: pick(d.x, true), y: pick(d.y, true), customdata: custom,
+      marker: {
+        symbol: 'square', size: 21, color: vals, colorscale, cmin, cmax, showscale: !noData,
+        line: { width: 2, color: css('--rp-ring') },
+        colorbar: {
+          title: { text: stat === 'missing' ? 'missing' : `${stat} (${unit})`, side: 'right',
+                   font: { size: 12, color: text2 } },
+          tickfont: { size: 11, color: text2 }, tickformat: stat === 'missing' ? '.0%' : '',
+          outlinewidth: 0, thickness: 12, len: 0.85, x: 1.01, xpad: 8,
+        },
+      },
+      hovertemplate:
+        '<b>x = %{x} m, y = %{y} m</b><br>' +
+        `mean   %{customdata[0]:.2f} ${mu}<br>` +
+        `median %{customdata[1]:.2f} ${mu}<br>` +
+        `std    %{customdata[2]:.2f} ${mu}<br>` +
+        'missing %{customdata[3]:.0%}<extra></extra>',
+    },
+    {
+      type: 'scatter', mode: 'markers', name: 'never measured', showlegend: false, hoverinfo: 'skip',
+      x: hideMissing ? [] : pick(d.x, false), y: hideMissing ? [] : pick(d.y, false),
+      marker: { symbol: 'x-thin', size: 9, line: { width: 2, color: css('--missing') } },
+    },
+    ...Object.entries(AP_COORDS).map(([name, [ax, ay]]) => {
+      const sel = name === ap;
+      return {
+        type: 'scatter', mode: 'markers+text', name, showlegend: false,
+        x: [ax], y: [ay], text: [name], textposition: 'top right',
+        textfont: { size: 12, color: text, family: 'Inter, system-ui, sans-serif' },
+        marker: { symbol: 'star', size: sel ? 24 : 17, color: sel ? css('--selected') : css('--ap-ink'),
+                  line: { width: 1.5, color: surface } },
+        hovertemplate: `<b>${name}</b> · ${AP_MAC[name]}<br>x = ${ax} m, y = ${ay} m<extra></extra>`,
+      };
+    }),
+  ];
+
+  const layout = {
+    font: { family: 'Inter, system-ui, sans-serif', size: 12, color: text2 },
+    paper_bgcolor: surface, plot_bgcolor: surface,
+    margin: { l: 52, r: 10, t: 10, b: 48 },
+    showlegend: false,
+    hoverlabel: { bgcolor: surface, bordercolor: css('--border'), font: { family: 'Inter, system-ui, sans-serif', size: 12, color: text } },
+    xaxis: { title: { text: 'x (m)', standoff: 8 }, range: [-1, 23], gridcolor: css('--grid'), zeroline: false,
+             linecolor: css('--border'), ticks: '', fixedrange: false },
+    yaxis: { title: { text: 'y (m)', standoff: 8 }, range: [15, -1], gridcolor: css('--grid'), zeroline: false,
+             linecolor: css('--border'), scaleanchor: 'x', scaleratio: 1 },
+    transition: { duration: first ? 0 : 450, easing: 'cubic-in-out' },
+    uirevision: 'keep-zoom',
+  };
+
+  Plotly.react('chart', traces, layout, { responsive: true, displaylogo: false,
+    modeBarButtonsToRemove: ['select2d', 'lasso2d', 'autoScale2d'] });
+  first = false;
+
+  // header, legend, summary
+  const where = AP_COORDS[ap] ? `at (${AP_COORDS[ap].join(', ')}) m` : 'position unknown';
+  $('title').textContent = `${ap} · ${metric} · ${stat}`;
+  $('subtitle').innerHTML = `<code>${AP_MAC[ap]}</code> · ${where}`;
+
+  const rows = Object.entries(AP_COORDS).map(([name, [ax, ay]]) => {
+    const sel = name === ap;
+    return `<li class="${sel ? 'sel' : ''}">${star(sel ? css('--selected') : css('--ap-ink'), sel ? 18 : 15, surface)}
+      ${name}${sel ? ' (selected)' : ''} <span class="coords">(${ax}, ${ay})</span></li>`;
+  });
+  const nMissing = hideMissing ? 0 : ok.filter(v => !v).length;
+  if (nMissing) rows.push(`<li>${cross(css('--missing'))} RP never measured <span class="coords">(${nMissing})</span></li>`);
+  $('legend').innerHTML = rows.join('');
+
+  $('empty').classList.toggle('on', hideMissing);
+  $('empty').firstElementChild.textContent = `No ${metric} for ${ap}: its position is unknown`;
+  if (noData) { $('stats').innerHTML = '<span>no data</span>'; return; }
+
+  const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+  $('stats').innerHTML =
+    `<span>RPs <b>${vals.length}</b>/${ok.length}</span>` +
+    `<span>min <b>${fmt(lo, unit)}</b></span>` +
+    `<span>mean <b>${fmt(mean, unit)}</b></span>` +
+    `<span>max <b>${fmt(hi, unit)}</b></span>`;
+}
+
+['ap', 'metric', 'stat'].forEach(id => $(id).addEventListener('change', render));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { first = true; render(); });
+document.fonts?.ready.then(render);
+render();
+</script>
+</body>
+</html>
