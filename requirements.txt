@@ -6,3 +6,4 @@ scipy
 plotly
 ipywidgets
 nbformat
+networkx

@@ -1,3 +1,9 @@
+# Custom
+
+Smoothness/data/
+ClassifierCombination/data/
+Interpolation/data/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]

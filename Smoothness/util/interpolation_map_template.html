@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interpolation benchmark · error maps</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light;
+    --surface-0: #f6f7f9;
+    --surface-1: #ffffff;
+    --border: #e3e5e8;
+    --grid: #eeeff1;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --accent: #257de0;
+    --selected: #e8590c;
+    --ap-ink: #191919;
+    --missing: #b4b4b4;
+    --edge: #d9dbde;
+    --rp-ring: #ffffff;
+    --skipped: #257de0;
+    --surveyed: #9aa3ad;
+    --shadow: 0 1px 2px rgba(16,24,40,.06), 0 4px 16px rgba(16,24,40,.06);
+    /* Viridis, low -> high */
+    --seq: #440154,#443983,#31688e,#21918c,#35b779,#90d743,#fde725;
+    /* diverging: blue (negative) <- grey 0 -> red (positive) */
+    --div: #0e3d7e,#338ced,#9dc8f7,#efefef,#f5a3a3,#ec4647,#9b1c1d;
+    /* one colour per method (as in 05_interpolation_diagnostics) */
+    --c-delaunay: #4c4c4c; --c-pruned_delaunay: #9a9a9a; --c-harmonic: #257de0; --c-geodesic_idw: #e07b25;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --surface-0: #111111;
+      --surface-1: #191919;
+      --border: #2c2c2c;
+      --grid: #262626;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --accent: #338ced;
+      --selected: #fd7e14;
+      --ap-ink: #efefef;
+      --missing: #5c5c5c;
+      --edge: #333333;
+      --rp-ring: #191919;
+      --skipped: #4dabf7;
+      --surveyed: #6b7178;
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.3);
+      --div: #9dc8f7,#338ced,#1757ac,#383838,#a32a2b,#eb6263,#f5a3a3;
+      --c-delaunay: #dee2e6; --c-pruned_delaunay: #868e96; --c-harmonic: #4dabf7; --c-geodesic_idw: #ffa94d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--surface-0); color: var(--text-primary);
+    font: 14px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .toolbar {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: flex-end; gap: 14px 18px; flex-wrap: wrap;
+    padding: 12px 24px; background: color-mix(in srgb, var(--surface-1) 85%, transparent);
+    backdrop-filter: blur(10px); border-bottom: 1px solid var(--border);
+  }
+  .brand { font-weight: 600; letter-spacing: -.01em; margin-right: auto; align-self: center; }
+  .brand small { display: block; font-weight: 400; color: var(--text-secondary); font-size: 12px; }
+  .field { display: flex; flex-direction: column; gap: 3px; }
+  .field label {
+    font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--text-secondary);
+  }
+  select {
+    appearance: none; -webkit-appearance: none;
+    font: inherit; font-weight: 500; color: var(--text-primary);
+    background: var(--surface-1) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 11px center;
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 32px 7px 11px; min-width: 110px; cursor: pointer;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  select:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+  select:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface-1); }
+  .seg button {
+    font: inherit; font-weight: 500; color: var(--text-secondary); background: transparent; border: 0;
+    padding: 7px 12px; cursor: pointer; transition: background .15s, color .15s;
+  }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button.on { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text-primary); }
+  .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  main { max-width: 1320px; margin: 24px auto; padding: 0 24px; display: grid; gap: 18px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 980px) { .row { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: var(--shadow); padding: 18px 20px 8px; min-width: 0;
+  }
+  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  h1 { font-size: 17px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+  h2 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+  .sub { color: var(--text-secondary); font-size: 13px; margin-top: 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--text-primary); }
+  .legend li { display: flex; align-items: center; gap: 6px; }
+  .legend svg { flex: none; }
+  .legend .muted { color: var(--text-secondary); }
+  .chart-wrap { position: relative; }
+  #map { width: 100%; height: 600px; }
+  #bars, #lines { width: 100%; height: 340px; }
+  #heat { width: 100%; height: 230px; }
+  .empty {
+    position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
+    color: var(--text-secondary); font-size: 15px; opacity: 0; transition: opacity .3s;
+  }
+  .empty.on { opacity: 1; }
+  .empty span { background: var(--surface-1); padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; }
+  .stats { display: flex; gap: 24px; flex-wrap: wrap; margin: 0 0 4px; font-size: 13px; color: var(--text-secondary); }
+  .stats b { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stats .good { color: #2f9e44; } .stats .bad { color: #e03131; }
+  .note { color: var(--text-secondary); font-size: 12px; margin: 6px 0 8px; }
+  footer { color: var(--text-secondary); font-size: 12px; margin: 0 4px 32px; line-height: 1.6; }
+  footer b { color: var(--text-primary); font-weight: 600; }
+</style>
+</head>
+<body>
+<header class="toolbar">
+  <div class="brand">Interpolation benchmark<small>Smoothness/04 · predicting a masked RP's mean from its neighbours</small></div>
+  <div class="field"><label for="ap">AP</label><select id="ap"></select></div>
+  <div class="field"><label for="metric">Metric</label><select id="metric"></select></div>
+  <div class="field"><label for="method">Method</label><select id="method"></select></div>
+  <div class="field"><label for="level">Masks</label><select id="level"></select></div>
+  <div class="field"><label for="stat">Map colour</label><select id="stat"></select></div>
+</header>
+
+<main>
+  <section class="card">
+    <div class="head">
+      <div>
+        <h1 id="title"></h1>
+        <div class="sub" id="subtitle"></div>
+      </div>
+      <div class="stats" id="stats"></div>
+    </div>
+    <ul class="legend" id="legend"></ul>
+    <div class="chart-wrap">
+      <div id="map"></div>
+      <div class="empty" id="empty"><span></span></div>
+    </div>
+  </section>
+
+  <div class="row">
+    <section class="card">
+      <h2>Methods</h2>
+      <div class="sub" id="bars-sub"></div>
+      <div id="bars"></div>
+      <div class="note">MAE over every (mask, masked RP) pair. Solid: common support (where Delaunay gives a value), so the methods are scored on the same RPs. Light: all available predictions. Click a bar to show that method on the map.</div>
+    </section>
+    <section class="card">
+      <h2>MAE vs mask rate</h2>
+      <div class="sub" id="lines-sub"></div>
+      <div id="lines"></div>
+      <div class="note">Common support, one line per method, at the mean realised mask rate of each p for this AP and metric.</div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>AP × method</h2>
+    <div class="sub" id="heat-sub"></div>
+    <div id="heat"></div>
+    <div class="note">MAE on common support. Click a cell to select that AP and method.</div>
+  </section>
+
+  <footer>
+    <b>Setup.</b> Each (AP, metric) has its own graph: the RPs where the AP was measured, joined by edges ≤ 1.2 m. Masks are independent sets
+    (no two masked RPs adjacent, pinned dead ends never masked), 50 trials per p. Every method predicts a masked RP's mean value from the
+    unmasked RPs, and the error is predicted − measured mean. Map values are averaged over the masks that masked the RP (hover shows how many).
+    Colour ranges are fixed per metric, so maps are comparable across APs, methods and p.<br>
+    <b>Common support.</b> Delaunay has no value outside the convex hull of the observed RPs, and pruned Delaunay none in long triangles.
+    Harmonic and geodesic IDW always give a value. To compare like with like, “common support” keeps only the masks where Delaunay gives a value.
+    The y axis points down, as in the floor plan.
+  </footer>
+</main>
+
+<script>
+const DATA = /*__DATA__*/null;
+const { APS, METRICS, METRIC_UNIT, METHODS, METHOD_LABEL, METHOD_INFO, P_LEVELS, RATE, AP_COORDS, AP_MAC, all_rp,
+        graphs, stats, common_n, ranges, n_trials } = DATA;
+
+const $ = id => document.getElementById(id);
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const methodColor = m => css(`--c-${m}`);
+const pct = v => `${Math.round(v * 100)}%`;
+const levelLabel = l => l === 'all' ? `all p (${n_trials.all} masks)` : `p = ${l} (${n_trials[l]} masks)`;
+const levelShort = l => l === 'all' ? 'all p' : `p = ${l}`;
+
+// map colour options; range() gets the metric
+const STAT = {
+  mae:        { label: 'MAE', unit: true, range: m => ranges[m].mae },
+  mae_common: { label: 'MAE (common support)', unit: true, range: m => ranges[m].mae },
+  bias:       { label: 'Bias (pred − measured)', unit: true, range: m => [-ranges[m].bias, ranges[m].bias], div: true },
+  mean_pred:  { label: 'Mean prediction', unit: true, range: m => ranges[m].value },
+  actual:     { label: 'Measured mean', unit: true, range: m => ranges[m].value, all: true },
+  nan_rate:   { label: 'No prediction (NaN rate)', unit: false, range: () => [0, 1], pct: true },
+  n_masked:   { label: 'Times masked', unit: false, range: (m, l) => [0, n_trials[l] * 0.5] },
+  delta:      { label: 'Δ MAE vs Delaunay (common)', unit: true, range: m => [-ranges[m].mae[1] / 2, ranges[m].mae[1] / 2], div: true },
+};
+
+// ---------------------------------------------------------------- controls
+const fillSel = (sel, opts, val, label = o => o) => {
+  sel.innerHTML = opts.map(o => `<option value="${o}">${label(o)}</option>`).join('');
+  sel.value = val;
+};
+fillSel($('ap'), APS, APS.includes('AP2') ? 'AP2' : APS[0], a => `${a} · ${AP_MAC[a]}`);
+fillSel($('metric'), METRICS, METRICS[0]);
+fillSel($('method'), METHODS, 'harmonic', m => METHOD_LABEL[m]);
+fillSel($('level'), P_LEVELS, 'all', levelLabel);
+fillSel($('stat'), Object.keys(STAT), 'mae', s => STAT[s].label);
+const sel = () => ({ ap: $('ap').value, metric: $('metric').value, method: $('method').value,
+                     level: $('level').value, stat: $('stat').value });
+
+// ---------------------------------------------------------------- data access
+function layer(ap, metric, method, level) {
+  const L = stats[`${ap}|${metric}|${method}|${level}`];
+  if (!L) return null;
+  return { mae: L[0], bias: L[1], mean_pred: L[2], nan_rate: L[3], mae_common: L[4], n_masked: L[5] };
+}
+// MAE over (mask, RP) pairs: per-RP MAE weighted by the number of masks it is averaged over
+function pooledMae(ap, metric, method, level, common) {
+  const L = layer(ap, metric, method, level);
+  if (!L) return null;
+  const cn = common_n[`${ap}|${metric}|${level}`];
+  let s = 0, w = 0;
+  L.n_masked.forEach((n, i) => {
+    const v = common ? L.mae_common[i] : L.mae[i];
+    const k = common ? cn[i] : n * (1 - (L.nan_rate[i] ?? 1));
+    if (v != null && k > 0) { s += v * k; w += k; }
+  });
+  return w ? s / w : null;
+}
+
+// ---------------------------------------------------------------- icons and layout
+const star = (color, size, ring) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z" fill="${color}" stroke="${ring}" stroke-width="1.2"/></svg>`;
+const sq = c => `<svg width="12" height="12"><rect x="1" y="1" width="10" height="10" rx="2" fill="${c}"/></svg>`;
+const hollow = c => `<svg width="12" height="12"><rect x="1.5" y="1.5" width="9" height="9" rx="2" fill="none" stroke="${c}" stroke-width="1.5"/></svg>`;
+const cross = c => `<svg width="10" height="10"><path d="M2 2l6 6M8 2l-6 6" stroke="${c}" stroke-width="1.6"/></svg>`;
+
+function baseLayout(extra = {}) {
+  const text = css('--text-primary'), text2 = css('--text-secondary'), surface = css('--surface-1');
+  return {
+    font: { family: 'Inter, system-ui, sans-serif', size: 12, color: text2 },
+    paper_bgcolor: surface, plot_bgcolor: surface, showlegend: false,
+    hoverlabel: { bgcolor: surface, bordercolor: css('--border'), font: { family: 'Inter, system-ui, sans-serif', size: 12, color: text } },
+    ...extra,
+  };
+}
+const axis = (o = {}) => ({ gridcolor: css('--grid'), zeroline: false, linecolor: css('--border'), ticks: '', ...o });
+const CONFIG = { responsive: true, displaylogo: false, modeBarButtonsToRemove: ['select2d', 'lasso2d', 'autoScale2d'] };
+const SMALL = { responsive: true, displayModeBar: false };
+
+// ---------------------------------------------------------------- map
+let first = true;
+function renderMap(s) {
+  const gk = `${s.ap}|${s.metric}`, G = graphs[gk];
+  const L = layer(s.ap, s.metric, s.method, s.level);
+  const D = layer(s.ap, s.metric, 'delaunay', s.level);
+  const st = STAT[s.stat], unit = METRIC_UNIT[s.metric];
+  const n = G.rp.length, idx = [...Array(n).keys()];
+  const val = i => {
+    if (s.stat === 'actual') return G.actual[i];
+    if (!L || !L.n_masked[i]) return null;
+    if (s.stat === 'delta') return (L.mae_common[i] == null || D.mae_common[i] == null) ? null : L.mae_common[i] - D.mae_common[i];
+    if (s.stat === 'n_masked') return L.n_masked[i];
+    return L[s.stat][i];
+  };
+  const vals = idx.map(val);
+  const on = idx.filter(i => vals[i] != null);
+  const pinned = idx.filter(i => G.pinned[i] && vals[i] == null);
+  const quiet = idx.filter(i => !G.pinned[i] && vals[i] == null);
+  const measured = new Set(G.rp);
+  const never = all_rp.id.map((_, j) => j).filter(j => !measured.has(all_rp.id[j]));
+
+  const ramp = css(st.div ? '--div' : '--seq').split(',').map(x => x.trim());
+  const colorscale = ramp.map((col, i) => [i / (ramp.length - 1), col]);
+  const text = css('--text-primary'), surface = css('--surface-1');
+  const ex = [], ey = [];
+  G.edges.forEach(([x1, y1, x2, y2]) => { ex.push(x1, x2, null); ey.push(y1, y2, null); });
+  const xy = i => { const j = all_rp.id.indexOf(G.rp[i]); return [all_rp.x[j], all_rp.y[j], all_rp.zone[j]]; };
+  const fmt = v => v == null ? '–' : v.toFixed(2);
+  const range = st.range(s.metric, s.level);
+  const cbTitle = `${st.label}${st.unit ? ` (${unit})` : ''}`;
+
+  const custom = on.map(i => {
+    const z = xy(i)[2];
+    return [G.rp[i], z, G.degree[i], L.n_masked[i], fmt(G.actual[i]), fmt(L.mean_pred[i]), fmt(L.mae[i]),
+            L.bias[i] == null ? '–' : `${L.bias[i] >= 0 ? '+' : ''}${L.bias[i].toFixed(2)}`, pct(L.nan_rate[i] ?? 0),
+            fmt(L.mae_common[i]), fmt(D.mae_common[i])];
+  });
+  const traces = [
+    { type: 'scatter', mode: 'lines', x: ex, y: ey, hoverinfo: 'skip', line: { color: css('--edge'), width: 1.5 } },
+    { type: 'scatter', mode: 'markers', x: never.map(j => all_rp.x[j]), y: never.map(j => all_rp.y[j]),
+      marker: { symbol: 'x-thin', size: 8, line: { width: 1.5, color: css('--missing') } },
+      hovertemplate: `RP not measured for ${s.ap} · ${s.metric}<extra></extra>` },
+    { type: 'scatter', mode: 'markers', x: pinned.map(i => xy(i)[0]), y: pinned.map(i => xy(i)[1]),
+      customdata: pinned.map(i => [G.rp[i], fmt(G.actual[i])]),
+      marker: { symbol: 'square-open', size: 17, line: { width: 1.5 }, color: css('--text-secondary') },
+      hovertemplate: `<b>RP %{customdata[0]}</b> · pinned dead end, never masked<br>measured %{customdata[1]} ${unit}<extra></extra>` },
+    { type: 'scatter', mode: 'markers', x: quiet.map(i => xy(i)[0]), y: quiet.map(i => xy(i)[1]),
+      customdata: quiet.map(i => [G.rp[i], fmt(G.actual[i])]), marker: { size: 7, color: css('--missing') },
+      hovertemplate: `<b>RP %{customdata[0]}</b> · never masked at this p<br>measured %{customdata[1]} ${unit}<extra></extra>` },
+    { type: 'scatter', mode: 'markers', x: on.map(i => xy(i)[0]), y: on.map(i => xy(i)[1]),
+      customdata: s.stat === 'actual' ? on.map(i => [G.rp[i], fmt(G.actual[i]), G.degree[i], G.n_valid[i]]) : custom,
+      marker: { symbol: 'square', size: 19, color: on.map(i => vals[i]), colorscale, cmin: range[0], cmax: range[1],
+                showscale: on.length > 0, line: { width: 2, color: css('--rp-ring') },
+                colorbar: { title: { text: cbTitle, side: 'right', font: { size: 12 } }, tickformat: st.pct ? '.0%' : '',
+                            outlinewidth: 0, thickness: 12, len: 0.85, x: 1.01, xpad: 8 } },
+      hovertemplate: s.stat === 'actual'
+        ? `<b>RP %{customdata[0]}</b> · (%{x}, %{y}) · degree %{customdata[2]}<br>measured mean %{customdata[1]} ${unit} · %{customdata[3]} valid samples<extra></extra>`
+        : '<b>RP %{customdata[0]}</b> · (%{x}, %{y}) · %{customdata[1]}, degree %{customdata[2]}<br>' +
+          'masked in %{customdata[3]} masks<br>' +
+          `measured        %{customdata[4]} ${unit}<br>` +
+          `mean prediction %{customdata[5]} ${unit}<br>` +
+          `MAE             %{customdata[6]} ${unit}<br>` +
+          `bias            %{customdata[7]} ${unit}<br>` +
+          'no prediction   %{customdata[8]}<br>' +
+          `MAE common      %{customdata[9]} ${unit} (Delaunay %{customdata[10]})<extra></extra>` },
+    ...Object.entries(AP_COORDS).map(([name, [ax, ay]]) => {
+      const me = name === s.ap;
+      return { type: 'scatter', mode: 'markers+text', x: [ax], y: [ay], text: [name], textposition: 'top right',
+        textfont: { size: 12, color: me ? css('--selected') : text },
+        hovertemplate: `<b>${name}</b> (${AP_MAC[name]})<br>x = ${ax} m, y = ${ay} m<extra></extra>`,
+        marker: { symbol: 'star', size: me ? 21 : 16, color: me ? css('--selected') : css('--ap-ink'), line: { width: 1.5, color: surface } } };
+    }),
+  ];
+  Plotly.react('map', traces, baseLayout({
+    margin: { l: 52, r: 10, t: 10, b: 48 },
+    xaxis: axis({ title: { text: 'x (m)', standoff: 8 }, range: [-1, 23] }),
+    yaxis: axis({ title: { text: 'y (m)', standoff: 8 }, range: [15, -1], scaleanchor: 'x', scaleratio: 1 }),
+    transition: { duration: first ? 0 : 400, easing: 'cubic-in-out' }, uirevision: 'keep-zoom',
+  }), CONFIG);
+  first = false;
+
+  $('title').textContent = `${s.ap} · ${s.metric} · ${METHOD_LABEL[s.method]}`;
+  $('subtitle').textContent = `${levelLabel(s.level)} · ${METHOD_LABEL[s.method]}: ${METHOD_INFO[s.method]}`;
+  $('legend').innerHTML = [
+    `<li>${sq(css('--accent'))} ${st.all ? 'measured RP' : 'masked RP'}, coloured by ${st.label.toLowerCase()}</li>`,
+    pinned.length ? `<li>${hollow(css('--text-secondary'))} <span class="muted">pinned dead end (${pinned.length})</span></li>` : '',
+    never.length ? `<li>${cross(css('--missing'))} <span class="muted">not measured for this AP · metric (${never.length})</span></li>` : '',
+    `<li>${star(css('--selected'), 15, surface)} selected AP</li>`,
+    st.div ? `<li class="muted">${s.stat === 'delta' ? 'blue = better than Delaunay, red = worse' : 'blue = under-predicts, red = over-predicts'}</li>` : '',
+  ].join('');
+
+  $('empty').classList.toggle('on', on.length === 0);
+  $('empty').firstElementChild.textContent = 'No masked RPs for this selection';
+  const all = pooledMae(s.ap, s.metric, s.method, s.level, false), com = pooledMae(s.ap, s.metric, s.method, s.level, true);
+  const dl = pooledMae(s.ap, s.metric, 'delaunay', s.level, true);
+  const nanAll = (() => { let a = 0, b = 0; L.n_masked.forEach((k, i) => { if (k) { a += k * (L.nan_rate[i] ?? 0); b += k; } }); return b ? a / b : 0; })();
+  const d = com - dl;
+  $('stats').innerHTML =
+    `<span>RPs <b>${G.rp.length}</b></span>` +
+    `<span>MAE <b>${all == null ? '–' : all.toFixed(2)} ${unit}</b></span>` +
+    `<span>common <b>${com == null ? '–' : com.toFixed(2)} ${unit}</b></span>` +
+    `<span>no prediction <b>${pct(nanAll)}</b></span>` +
+    (s.method !== 'delaunay' && com != null ? `<span>vs Delaunay <b class="${d < -0.005 ? 'good' : d > 0.005 ? 'bad' : ''}">${d >= 0 ? '+' : ''}${d.toFixed(2)} ${unit}</b></span>` : '');
+}
+
+// ---------------------------------------------------------------- method bars
+function renderBars(s) {
+  const unit = METRIC_UNIT[s.metric];
+  const traces = [true, false].map(common => {
+    const y = METHODS.map(m => pooledMae(s.ap, s.metric, m, s.level, common));
+    return {
+      type: 'bar', name: common ? 'common support' : 'all available', x: METHODS.map(m => METHOD_LABEL[m]), y,
+      marker: { color: METHODS.map(methodColor), opacity: common ? 1 : 0.4,
+                line: { color: METHODS.map(m => m === s.method ? css('--text-primary') : 'rgba(0,0,0,0)'), width: 2 } },
+      text: y.map(v => v == null ? '' : v.toFixed(2)), textposition: 'outside', cliponaxis: false,
+      textfont: { size: 11, color: css('--text-secondary') },
+      hovertemplate: `<b>%{x}</b> · ${common ? 'common support' : 'all available'}<br>MAE %{y:.2f} ${unit}<extra></extra>`,
+    };
+  });
+  Plotly.react('bars', traces, baseLayout({
+    barmode: 'group', bargap: 0.25, margin: { l: 48, r: 10, t: 24, b: 40 }, showlegend: true,
+    legend: { orientation: 'h', x: 0, y: 1.12, font: { size: 12 } },
+    xaxis: axis({ tickfont: { size: 11 } }), yaxis: axis({ title: { text: `MAE (${unit})`, standoff: 6 }, rangemode: 'tozero' }),
+  }), SMALL);
+  $('bars-sub').textContent = `${s.ap} · ${s.metric} · ${levelShort(s.level)}`;
+}
+
+// ---------------------------------------------------------------- MAE vs mask rate
+function renderLines(s) {
+  const unit = METRIC_UNIT[s.metric], gk = `${s.ap}|${s.metric}`;
+  const lv = P_LEVELS.filter(l => l !== 'all');
+  const x = lv.map(l => RATE[gk][l]);
+  const traces = METHODS.map(m => ({
+    type: 'scatter', mode: 'lines+markers', name: METHOD_LABEL[m], x, y: lv.map(l => pooledMae(s.ap, s.metric, m, l, true)),
+    line: { color: methodColor(m), width: m === s.method ? 3 : 1.5 }, marker: { size: m === s.method ? 7 : 5 },
+    opacity: m === s.method ? 1 : 0.75,
+    hovertemplate: `<b>${METHOD_LABEL[m]}</b><br>mask rate %{x:.0%}<br>MAE %{y:.2f} ${unit}<extra></extra>`,
+  }));
+  const shapes = s.level === 'all' ? [] : [{ type: 'line', yref: 'paper', x0: RATE[gk][s.level], x1: RATE[gk][s.level],
+    y0: 0, y1: 1, line: { color: css('--selected'), width: 1.5, dash: 'dot' } }];
+  Plotly.react('lines', traces, baseLayout({
+    margin: { l: 48, r: 10, t: 10, b: 44 }, showlegend: true,
+    legend: { orientation: 'v', x: 1.02, y: 1, font: { size: 11 } },
+    xaxis: axis({ title: { text: 'realised mask rate', standoff: 6 }, tickformat: '.0%' }),
+    yaxis: axis({ title: { text: `MAE (${unit})`, standoff: 6 }, rangemode: 'tozero' }), shapes,
+  }), SMALL);
+  $('lines-sub').textContent = `${s.ap} · ${s.metric}`;
+}
+
+// ---------------------------------------------------------------- AP x method heatmap
+function renderHeat(s) {
+  const unit = METRIC_UNIT[s.metric];
+  const z = APS.map(a => METHODS.map(m => pooledMae(a, s.metric, m, s.level, true)));
+  const flat = z.flat().filter(v => v != null);
+  const ramp = css('--seq').split(',').map(x => x.trim());
+  const labels = METHODS.map(m => METHOD_LABEL[m]);
+  const traces = [{
+    type: 'heatmap', x: labels, y: APS, z, text: z.map(r => r.map(v => v == null ? '' : v.toFixed(2))),
+    texttemplate: '%{text}', textfont: { size: 12 }, colorscale: ramp.map((col, i) => [i / (ramp.length - 1), col]),
+    zmin: flat.length ? Math.min(...flat) : 0, zmax: flat.length ? Math.max(...flat) : 1, xgap: 2, ygap: 2,
+    colorbar: { title: { text: `MAE (${unit})`, side: 'right', font: { size: 12 } }, outlinewidth: 0, thickness: 12 },
+    hovertemplate: `<b>%{y} · %{x}</b><br>MAE %{z:.2f} ${unit} (common support)<extra></extra>`,
+  }];
+  const k = APS.indexOf(s.ap), j = METHODS.indexOf(s.method);
+  Plotly.react('heat', traces, baseLayout({
+    margin: { l: 60, r: 10, t: 10, b: 36 }, xaxis: axis({ showgrid: false }),
+    yaxis: axis({ showgrid: false, autorange: 'reversed' }),
+    shapes: [{ type: 'rect', x0: j - 0.5, x1: j + 0.5, y0: k - 0.5, y1: k + 0.5, line: { color: css('--selected'), width: 3 } }],
+  }), SMALL);
+  $('heat-sub').textContent = `${s.metric} · ${levelShort(s.level)}`;
+}
+
+// ---------------------------------------------------------------- wiring
+function render() {
+  const s = sel();
+  renderMap(s); renderBars(s); renderLines(s); renderHeat(s);
+}
+['ap', 'metric', 'method', 'level', 'stat'].forEach(id => $(id).addEventListener('change', render));
+const byLabel = lab => METHODS[METHODS.map(m => METHOD_LABEL[m]).indexOf(lab)];
+const bind = () => {
+  $('bars').on('plotly_click', e => { $('method').value = byLabel(e.points[0].x); render(); });
+  $('heat').on('plotly_click', e => { $('method').value = byLabel(e.points[0].x); $('ap').value = e.points[0].y; render(); });
+};
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { first = true; render(); });
+render();
+bind();
+document.fonts?.ready.then(render);
+</script>
+</body>
+</html>

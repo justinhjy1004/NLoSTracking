@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Classifiers on interpolated surveys · error maps</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light;
+    --surface-0: #f6f7f9;
+    --surface-1: #ffffff;
+    --border: #e3e5e8;
+    --grid: #eeeff1;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --accent: #257de0;
+    --selected: #e8590c;
+    --ap-ink: #191919;
+    --missing: #b4b4b4;
+    --edge: #d9dbde;
+    --rp-ring: #ffffff;
+    --skipped: #257de0;
+    --surveyed: #9aa3ad;
+    --shadow: 0 1px 2px rgba(16,24,40,.06), 0 4px 16px rgba(16,24,40,.06);
+    /* Viridis, low -> high */
+    --seq: #440154,#443983,#31688e,#21918c,#35b779,#90d743,#fde725;
+    /* diverging: blue (better than the baseline) <- grey 0 -> red (worse) */
+    --div: #0e3d7e,#338ced,#9dc8f7,#efefef,#f5a3a3,#ec4647,#9b1c1d;
+    /* one colour per fill */
+    --c-none: #868e96; --c-delaunay: #2f9e44; --c-geodesic_idw: #7048e8; --c-harmonic: #f08c00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --surface-0: #111111;
+      --surface-1: #191919;
+      --border: #2c2c2c;
+      --grid: #262626;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --accent: #338ced;
+      --selected: #fd7e14;
+      --ap-ink: #efefef;
+      --missing: #5c5c5c;
+      --edge: #333333;
+      --rp-ring: #191919;
+      --skipped: #4dabf7;
+      --surveyed: #6b7178;
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.3);
+      --div: #9dc8f7,#338ced,#1757ac,#383838,#a32a2b,#eb6263,#f5a3a3;
+      --c-none: #adb5bd; --c-delaunay: #51cf66; --c-geodesic_idw: #9775fa; --c-harmonic: #ffa94d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--surface-0); color: var(--text-primary);
+    font: 14px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .toolbar {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: flex-end; gap: 14px 18px; flex-wrap: wrap;
+    padding: 12px 24px; background: color-mix(in srgb, var(--surface-1) 85%, transparent);
+    backdrop-filter: blur(10px); border-bottom: 1px solid var(--border);
+  }
+  .brand { font-weight: 600; letter-spacing: -.01em; margin-right: auto; align-self: center; }
+  .brand small { display: block; font-weight: 400; color: var(--text-secondary); font-size: 12px; }
+  .field { display: flex; flex-direction: column; gap: 3px; }
+  .field label {
+    font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--text-secondary);
+  }
+  select {
+    appearance: none; -webkit-appearance: none;
+    font: inherit; font-weight: 500; color: var(--text-primary);
+    background: var(--surface-1) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 11px center;
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 32px 7px 11px; min-width: 110px; cursor: pointer;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  select:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+  select:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface-1); }
+  .seg button {
+    font: inherit; font-weight: 500; color: var(--text-secondary); background: transparent; border: 0;
+    padding: 7px 12px; cursor: pointer; transition: background .15s, color .15s;
+  }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button.on { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text-primary); }
+  .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  main { max-width: 1320px; margin: 24px auto; padding: 0 24px; display: grid; gap: 18px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 980px) { .row { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: var(--shadow); padding: 18px 20px 8px; min-width: 0;
+  }
+  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  h1 { font-size: 17px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+  h2 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+  .sub { color: var(--text-secondary); font-size: 13px; margin-top: 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--text-primary); }
+  .legend li { display: flex; align-items: center; gap: 6px; }
+  .legend svg { flex: none; }
+  .legend .muted { color: var(--text-secondary); }
+  .chart-wrap { position: relative; }
+  #map { width: 100%; height: 600px; }
+  #bars, #lines { width: 100%; height: 340px; }
+  #heat { width: 100%; height: 230px; }
+  .empty {
+    position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
+    color: var(--text-secondary); font-size: 15px; opacity: 0; transition: opacity .3s;
+  }
+  .empty.on { opacity: 1; }
+  .empty span { background: var(--surface-1); padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; }
+  .stats { display: flex; gap: 24px; flex-wrap: wrap; margin: 0 0 4px; font-size: 13px; color: var(--text-secondary); }
+  .stats b { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stats .good { color: #2f9e44; } .stats .bad { color: #e03131; }
+  .note { color: var(--text-secondary); font-size: 12px; margin: 6px 0 8px; }
+  footer { color: var(--text-secondary); font-size: 12px; margin: 0 4px 32px; line-height: 1.6; }
+  footer b { color: var(--text-primary); font-weight: 600; }
+</style>
+</head>
+<body>
+<header class="toolbar">
+  <div class="brand">Classifiers on interpolated surveys<small>Interpolation/01 · position error per reference point</small></div>
+  <div class="field"><label for="model">Model</label><select id="model"></select></div>
+  <div class="field"><label for="features">Features</label><select id="features"></select></div>
+  <div class="field"><label for="fill">Fill</label><select id="fill"></select></div>
+  <div class="field"><label>Classes</label>
+    <div class="seg" id="mode"><button data-v="regular" class="on">regular</button><button data-v="dense">dense</button></div></div>
+  <div class="field"><label for="level">Survey</label><select id="level"></select></div>
+  <div class="field"><label>User stands on</label>
+    <div class="seg" id="set"><button data-v="skipped" class="on">skipped RP</button><button data-v="surveyed">surveyed RP</button></div></div>
+  <div class="field"><label for="stat">Map colour</label><select id="stat"></select></div>
+</header>
+
+<main>
+  <section class="card">
+    <div class="head">
+      <div>
+        <h1 id="title"></h1>
+        <div class="sub" id="subtitle"></div>
+      </div>
+      <div class="stats" id="stats"></div>
+    </div>
+    <ul class="legend" id="legend"></ul>
+    <div class="chart-wrap">
+      <div id="map"></div>
+      <div class="empty" id="empty"><span></span></div>
+    </div>
+  </section>
+
+  <div class="row">
+    <section class="card">
+      <h2>Fills</h2>
+      <div class="sub" id="bars-sub"></div>
+      <div id="bars"></div>
+      <div class="note">Mean error over all queries of the selected survey and class mode. Click a bar to show that fill on the map.</div>
+    </section>
+    <section class="card">
+      <h2>Error vs skip rate</h2>
+      <div class="sub" id="lines-sub"></div>
+      <div id="lines"></div>
+      <div class="note">Solid: users on skipped RPs, one line per fill. Dashed: the selected fill at surveyed RPs.</div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Classes × fill</h2>
+    <div class="sub" id="heat-sub"></div>
+    <div id="heat"></div>
+    <div class="note">Click a cell to select that class mode and fill.</div>
+  </section>
+
+  <footer>
+    <b>Setup.</b> Survey plans are independent-set masks on the floor graph (no two skipped RPs adjacent, dead ends never skipped), 10 per density,
+    identical to ClassifierCombination. Before training, every skipped RP gets 50 synthetic samples. Each synthetic sample is the weighted mean of
+    one random real training sample drawn from each source RP, with the fill's interpolation weights. In <b>dense</b> mode, every graph edge also
+    gets a class at its midpoint (½ + ½ of its two ends). Models are trained on samples 0–49 (real) plus the synthetic samples, and every RP is
+    queried with its real samples 50–99 (single samples). The estimate is the position of the top-1 class.
+    Map values are averaged over the plans in which the RP was in the selected set (hover shows how many). Colour ranges are fixed, so maps
+    are comparable across settings.<br>
+    <b>Baseline.</b> <code>none · regular</code> is exactly the ClassifierCombination top-1: at a skipped RP its best answer is a neighbour about
+    1 m away. The Δ colouring compares the selection with that baseline on the same plans. The y axis points down, as in the floor plan.
+  </footer>
+</main>
+
+<script>
+const DATA = /*__DATA__*/null;
+const { MODELS, MODEL_LABEL, FEATURES, FILLS, FILL_INFO, MODES, MODE_INFO, P_LEVELS, RATE, AP_COORDS, rp, edges, mids,
+        counts, stats, n_plans } = DATA;
+
+const $ = id => document.getElementById(id);
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const fillColor = f => css(`--c-${f}`);
+const pct = v => `${Math.round(v * 100)}%`;
+const levelLabel = l => l === 'all' ? `all sparse plans (${n_plans.all})`
+  : l === '0' ? 'full survey (p = 0)' : `p = ${l} · ${pct(RATE[l])} skipped`;
+const levelShort = l => l === 'all' ? 'all sparse plans' : l === '0' ? 'full survey' : `p = ${l}`;
+
+const STAT = {
+  mean:  { label: 'Mean error', unit: 'm', range: [0, 3], fmt: v => `${v.toFixed(2)} m` },
+  p90:   { label: 'P90 error', unit: 'm', range: [0, 4], fmt: v => `${v.toFixed(2)} m` },
+  le1:   { label: 'Share within 1 m', unit: '', range: [0, 1], fmt: v => pct(v), reverse: true },
+  mid:   { label: 'Answered with a midpoint', unit: '', range: [0, 1], fmt: v => pct(v) },
+  delta: { label: 'Δ error vs none · regular', unit: 'm', range: [-1.2, 1.2], fmt: v => `${v >= 0 ? '+' : ''}${v.toFixed(2)} m`, div: true },
+};
+
+// ---------------------------------------------------------------- controls
+const fillSel = (sel, opts, val, label = o => o) => {
+  sel.innerHTML = opts.map(o => `<option value="${o}">${label(o)}</option>`).join('');
+  sel.value = val;
+};
+fillSel($('model'), MODELS, MODELS[0], m => MODEL_LABEL[m]);
+fillSel($('features'), FEATURES, FEATURES[0]);
+fillSel($('fill'), FILLS, 'harmonic');
+fillSel($('level'), P_LEVELS, 'all', levelLabel);
+fillSel($('stat'), Object.keys(STAT), 'mean', s => STAT[s].label);
+const seg = (id, init) => {
+  let v = init;
+  document.querySelectorAll(`#${id} button`).forEach(b => b.addEventListener('click', () => {
+    v = b.dataset.v;
+    document.querySelectorAll(`#${id} button`).forEach(x => x.classList.toggle('on', x === b));
+    render();
+  }));
+  return { get: () => v, set: nv => document.querySelector(`#${id} button[data-v="${nv}"]`).click() };
+};
+const SET = seg('set', 'skipped'), MODE = seg('mode', 'regular');
+const sel = () => ({ model: $('model').value, fs: $('features').value, fill: $('fill').value, mode: MODE.get(),
+                     level: $('level').value, set: SET.get(), stat: $('stat').value });
+
+// ---------------------------------------------------------------- data access
+const dec = (arr, s) => arr ? arr.map(v => v == null ? null : v / s) : null;
+function layer(model, fs, fill, mode, level, set) {
+  const L = stats[`${model}|${fs}|${fill}|${mode}|${level}|${set}`];
+  if (!L) return null;
+  return { mean: dec(L[0], 100), p90: dec(L[1], 100), le1: dec(L[2], 1000), mid: dec(L[3], 1000) };
+}
+// mean over every (plan, RP) pair: per-RP values weighted by the number of plans that put the RP in the set
+function pooled(values, level, set) {
+  if (!values) return null;
+  const c = counts[level][set];
+  let s = 0, w = 0;
+  values.forEach((v, i) => { if (v != null && c[i] > 0) { s += c[i] * v; w += c[i]; } });
+  return w ? s / w : null;
+}
+const pooledStat = (model, fs, fill, mode, level, set, stat = 'mean') => {
+  const L = layer(model, fs, fill, mode, level, set);
+  return L ? pooled(L[stat], level, set) : null;
+};
+
+// ---------------------------------------------------------------- icons
+const star = (color, size, ring) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z" fill="${color}" stroke="${ring}" stroke-width="1.2"/></svg>`;
+const dot = c => `<svg width="10" height="10"><circle cx="5" cy="5" r="3.5" fill="${c}"/></svg>`;
+const sq = c => `<svg width="12" height="12"><rect x="1" y="1" width="10" height="10" rx="2" fill="${c}"/></svg>`;
+const dia = c => `<svg width="10" height="10"><path d="M5 1l4 4-4 4-4-4z" fill="${c}"/></svg>`;
+
+function baseLayout(extra = {}) {
+  const text = css('--text-primary'), text2 = css('--text-secondary'), surface = css('--surface-1');
+  return {
+    font: { family: 'Inter, system-ui, sans-serif', size: 12, color: text2 },
+    paper_bgcolor: surface, plot_bgcolor: surface, showlegend: false,
+    hoverlabel: { bgcolor: surface, bordercolor: css('--border'), font: { family: 'Inter, system-ui, sans-serif', size: 12, color: text } },
+    ...extra,
+  };
+}
+const axis = (o = {}) => ({ gridcolor: css('--grid'), zeroline: false, linecolor: css('--border'), ticks: '', ...o });
+const CONFIG = { responsive: true, displaylogo: false, modeBarButtonsToRemove: ['select2d', 'lasso2d', 'autoScale2d'] };
+const SMALL = { responsive: true, displayModeBar: false };
+
+// ---------------------------------------------------------------- map
+let first = true;
+function renderMap(s) {
+  const L = layer(s.model, s.fs, s.fill, s.mode, s.level, s.set);
+  const B = layer(s.model, s.fs, 'none', 'regular', s.level, s.set);
+  const st = STAT[s.stat];
+  const c = counts[s.level][s.set];
+  const val = i => {
+    if (!L || c[i] === 0 || L.mean[i] == null) return null;
+    if (s.stat === 'delta') return L.mean[i] - B.mean[i];
+    return L[s.stat][i];
+  };
+  const vals = rp.id.map((_, i) => val(i));
+  const idx = rp.id.map((_, i) => i);
+  const on = idx.filter(i => vals[i] != null), off = idx.filter(i => vals[i] == null);
+
+  const ramp = css(st.div ? '--div' : '--seq').split(',').map(x => x.trim());
+  const colorscale = ramp.map((col, i) => [i / (ramp.length - 1), col]);
+  const text = css('--text-primary'), surface = css('--surface-1');
+  const ex = [], ey = [];
+  edges.forEach(([x1, y1, x2, y2]) => { ex.push(x1, x2, null); ey.push(y1, y2, null); });
+
+  const custom = on.map(i => [rp.id[i], rp.zone[i], rp.degree[i], c[i], n_plans[s.level],
+                              L.mean[i], L.p90[i], L.le1[i], L.mid[i], B.mean[i]]);
+  const noun = s.set === 'skipped' ? 'skipped' : 'surveyed';
+  const traces = [
+    { type: 'scatter', mode: 'lines', x: ex, y: ey, hoverinfo: 'skip', line: { color: css('--edge'), width: 1.5 } },
+    ...(s.mode === 'dense' ? [{ type: 'scatter', mode: 'markers', x: mids.map(m => m[0]), y: mids.map(m => m[1]),
+      hoverinfo: 'skip', marker: { symbol: 'diamond', size: 6, color: css('--missing') } }] : []),
+    { type: 'scatter', mode: 'markers', x: off.map(i => rp.x[i]), y: off.map(i => rp.y[i]),
+      customdata: off.map(i => [rp.id[i], rp.pinned[i] ? 'dead end: never skipped' : `never ${noun} at this density`]),
+      marker: { size: 7, color: css('--missing') },
+      hovertemplate: '<b>RP %{customdata[0]}</b> · (%{x}, %{y})<br>%{customdata[1]}<extra></extra>' },
+    { type: 'scatter', mode: 'markers', x: on.map(i => rp.x[i]), y: on.map(i => rp.y[i]), customdata: custom,
+      marker: { symbol: 'square', size: 19, color: on.map(i => vals[i]), colorscale, reversescale: !!st.reverse,
+                cmin: st.range[0], cmax: st.range[1], showscale: on.length > 0, line: { width: 2, color: css('--rp-ring') },
+                colorbar: { title: { text: `${st.label}${st.unit ? ` (${st.unit})` : ''}`, side: 'right', font: { size: 12 } },
+                            tickformat: ['le1', 'mid'].includes(s.stat) ? '.0%' : '', outlinewidth: 0, thickness: 12,
+                            len: 0.85, x: 1.01, xpad: 8 } },
+      hovertemplate:
+        '<b>RP %{customdata[0]}</b> · (%{x}, %{y}) · %{customdata[1]}, degree %{customdata[2]}<br>' +
+        `${noun} in %{customdata[3]} of %{customdata[4]} plans<br>` +
+        'mean error   %{customdata[5]:.2f} m<br>' +
+        'P90 error    %{customdata[6]:.2f} m<br>' +
+        'within 1 m   %{customdata[7]:.0%}<br>' +
+        'midpoint     %{customdata[8]:.0%}<br>' +
+        'none·regular %{customdata[9]:.2f} m<extra></extra>' },
+    ...Object.entries(AP_COORDS).map(([name, [ax, ay]]) => ({
+      type: 'scatter', mode: 'markers+text', x: [ax], y: [ay], text: [name], textposition: 'top right',
+      textfont: { size: 12, color: text }, hovertemplate: `<b>${name}</b><br>x = ${ax} m, y = ${ay} m<extra></extra>`,
+      marker: { symbol: 'star', size: 17, color: css('--ap-ink'), line: { width: 1.5, color: surface } } })),
+  ];
+  const layout = baseLayout({
+    margin: { l: 52, r: 10, t: 10, b: 48 },
+    xaxis: axis({ title: { text: 'x (m)', standoff: 8 }, range: [-1, 23] }),
+    yaxis: axis({ title: { text: 'y (m)', standoff: 8 }, range: [15, -1], scaleanchor: 'x', scaleratio: 1 }),
+    transition: { duration: first ? 0 : 400, easing: 'cubic-in-out' }, uirevision: 'keep-zoom',
+  });
+  Plotly.react('map', traces, layout, CONFIG);
+  first = false;
+
+  $('title').textContent = `${MODEL_LABEL[s.model]} · ${s.fs} · fill ${s.fill} · ${s.mode}`;
+  $('subtitle').textContent = `${levelLabel(s.level)} · users standing on ${noun} RPs · ${s.fill}: ${FILL_INFO[s.fill]} · ${MODE_INFO[s.mode]}`;
+  $('legend').innerHTML = [
+    `<li>${sq(css('--accent'))} ${noun} RP, coloured by ${st.label.toLowerCase()}</li>`,
+    off.length ? `<li>${dot(css('--missing'))} <span class="muted">no ${noun} queries here (${off.length})</span></li>` : '',
+    s.mode === 'dense' ? `<li>${dia(css('--missing'))} <span class="muted">midpoint class</span></li>` : '',
+    `<li>${star(css('--ap-ink'), 15, surface)} AP with known position</li>`,
+    st.div ? '<li class="muted">blue = better than none · regular, red = worse</li>' : '',
+  ].join('');
+
+  const empty = on.length === 0;
+  $('empty').classList.toggle('on', empty);
+  $('empty').firstElementChild.textContent = s.set === 'skipped' && s.level === '0'
+    ? 'Nothing is skipped in the full survey: choose a sparse survey or “surveyed RP”' : 'No data for this selection';
+  if (empty) { $('stats').innerHTML = '<span>no data</span>'; return; }
+
+  const m = pooled(L.mean, s.level, s.set), b = pooled(B.mean, s.level, s.set);
+  const le1 = pooled(L.le1, s.level, s.set), mid = pooled(L.mid, s.level, s.set);
+  const d = m - b;
+  const isBase = s.fill === 'none' && s.mode === 'regular';
+  $('stats').innerHTML =
+    `<span>RPs <b>${on.length}</b></span>` +
+    `<span>mean error <b>${m.toFixed(2)} m</b></span>` +
+    `<span>within 1 m <b>${pct(le1)}</b></span>` +
+    (s.mode === 'dense' ? `<span>midpoint answers <b>${pct(mid)}</b></span>` : '') +
+    (!isBase ? `<span>vs none · regular <b class="${d < -0.005 ? 'good' : d > 0.005 ? 'bad' : ''}">${d >= 0 ? '+' : ''}${d.toFixed(2)} m</b></span>` : '');
+}
+
+// ---------------------------------------------------------------- fill bars
+function renderBars(s) {
+  const traces = ['skipped', 'surveyed'].map(set => {
+    const y = FILLS.map(f => pooledStat(s.model, s.fs, f, s.mode, s.level, set));
+    return {
+      type: 'bar', name: `${set} RPs`, x: FILLS, y,
+      marker: { color: FILLS.map(f => set === 'skipped' ? fillColor(f) : css('--surveyed')),
+                line: { color: FILLS.map(f => f === s.fill ? css('--text-primary') : 'rgba(0,0,0,0)'), width: 2 } },
+      text: y.map(v => v == null ? '' : v.toFixed(2)), textposition: 'outside', cliponaxis: false,
+      textfont: { size: 11, color: css('--text-secondary') },
+      hovertemplate: `<b>%{x}</b> · ${set} RPs<br>mean error %{y:.2f} m<extra></extra>`,
+    };
+  });
+  Plotly.react('bars', traces, baseLayout({
+    barmode: 'group', bargap: 0.25, margin: { l: 48, r: 10, t: 24, b: 40 }, showlegend: true,
+    legend: { orientation: 'h', x: 0, y: 1.12, font: { size: 12 } },
+    xaxis: axis({ tickfont: { size: 11 } }), yaxis: axis({ title: { text: 'mean error (m)', standoff: 6 }, rangemode: 'tozero' }),
+  }), SMALL);
+  $('bars-sub').textContent = `${MODEL_LABEL[s.model]} · ${s.fs} · ${s.mode} · ${levelShort(s.level)}`;
+}
+
+// ---------------------------------------------------------------- error vs skip rate
+function renderLines(s) {
+  const lv = P_LEVELS.filter(l => l !== 'all' && l !== '0');
+  const x = lv.map(l => RATE[l]);
+  const traces = FILLS.map(f => ({
+    type: 'scatter', mode: 'lines+markers', name: f, x, y: lv.map(l => pooledStat(s.model, s.fs, f, s.mode, l, 'skipped')),
+    line: { color: fillColor(f), width: f === s.fill ? 3 : 1.5 }, marker: { size: f === s.fill ? 7 : 5 },
+    opacity: f === s.fill ? 1 : 0.75,
+    hovertemplate: `<b>${f}</b> · skipped RPs<br>skip rate %{x:.0%}<br>mean error %{y:.2f} m<extra></extra>`,
+  }));
+  const lvS = ['0', ...lv];
+  traces.push({ type: 'scatter', mode: 'lines+markers', name: `${s.fill} (surveyed)`, x: lvS.map(l => l === '0' ? 0 : RATE[l]),
+    y: lvS.map(l => pooledStat(s.model, s.fs, s.fill, s.mode, l, 'surveyed')),
+    line: { color: fillColor(s.fill), dash: 'dash', width: 2 }, marker: { size: 5 },
+    hovertemplate: `<b>${s.fill}</b> · surveyed RPs<br>skip rate %{x:.0%}<br>mean error %{y:.2f} m<extra></extra>` });
+  const shapes = [{ type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 1, y1: 1, line: { color: css('--grid'), width: 1, dash: 'dot' }, layer: 'below' }];
+  if (s.level !== 'all') {
+    const xr = s.level === '0' ? 0 : RATE[s.level];
+    shapes.push({ type: 'line', yref: 'paper', x0: xr, x1: xr, y0: 0, y1: 1, line: { color: css('--selected'), width: 1.5, dash: 'dot' } });
+  }
+  Plotly.react('lines', traces, baseLayout({
+    margin: { l: 48, r: 10, t: 10, b: 44 }, showlegend: true,
+    legend: { orientation: 'v', x: 1.02, y: 1, font: { size: 11 } },
+    xaxis: axis({ title: { text: 'realised skip rate', standoff: 6 }, tickformat: '.0%', range: [-0.02, 0.43] }),
+    yaxis: axis({ title: { text: 'mean error (m)', standoff: 6 }, rangemode: 'tozero' }), shapes,
+  }), SMALL);
+  $('lines-sub').textContent = `${MODEL_LABEL[s.model]} · ${s.fs} · ${s.mode}`;
+}
+
+// ---------------------------------------------------------------- mode x fill heatmap
+function renderHeat(s) {
+  const stat = ['mean', 'p90', 'le1'].includes(s.stat) ? s.stat : 'mean';
+  const st = STAT[stat];
+  const z = MODES.map(m => FILLS.map(f => pooledStat(s.model, s.fs, f, m, s.level, s.set, stat)));
+  const other = s.set === 'skipped' ? 'surveyed' : 'skipped';
+  const z2 = MODES.map(m => FILLS.map(f => pooledStat(s.model, s.fs, f, m, s.level, other, 'mean')));
+  const flat = z.flat().filter(v => v != null);
+  const ramp = css('--seq').split(',').map(x => x.trim());
+  const text = z.map(r => r.map(v => v == null ? '' : st.fmt(v)));
+  const custom = z.map((r, k) => r.map((_, j) => [z2[k][j]]));
+  const traces = [{
+    type: 'heatmap', x: FILLS, y: MODES, z, text, texttemplate: '%{text}', customdata: custom,
+    textfont: { size: 12 }, colorscale: ramp.map((col, i) => [i / (ramp.length - 1), col]), reversescale: !!st.reverse,
+    zmin: flat.length ? Math.min(...flat) : 0, zmax: flat.length ? Math.max(...flat) : 1, xgap: 2, ygap: 2,
+    colorbar: { title: { text: `${st.label}${st.unit ? ` (${st.unit})` : ''}`, side: 'right', font: { size: 12 } },
+                tickformat: stat === 'le1' ? '.0%' : '', outlinewidth: 0, thickness: 12 },
+    hovertemplate: `<b>%{y} · %{x}</b><br>${s.set} RPs: %{text}<br>${other} RPs: mean %{customdata[0]:.2f} m<extra></extra>`,
+  }];
+  const k = MODES.indexOf(s.mode), j = FILLS.indexOf(s.fill);
+  const shapes = flat.length ? [{ type: 'rect', x0: j - 0.5, x1: j + 0.5, y0: k - 0.5, y1: k + 0.5,
+                                  line: { color: css('--selected'), width: 3 } }] : [];
+  const annotations = flat.length ? [] : [{ xref: 'paper', yref: 'paper', x: 0.5, y: 0.5, showarrow: false,
+    text: `No ${s.set} RPs in this survey`, font: { size: 14, color: css('--text-secondary') } }];
+  Plotly.react('heat', traces, baseLayout({
+    margin: { l: 90, r: 10, t: 10, b: 36 }, xaxis: axis({ showgrid: false }),
+    yaxis: axis({ showgrid: false, autorange: 'reversed' }), shapes, annotations,
+  }), SMALL);
+  $('heat-sub').textContent = `${st.label} at ${s.set} RPs · ${MODEL_LABEL[s.model]} · ${s.fs} · ${levelShort(s.level)}`;
+}
+
+// ---------------------------------------------------------------- wiring
+function render() {
+  const s = sel();
+  renderMap(s); renderBars(s); renderLines(s); renderHeat(s);
+}
+['model', 'features', 'fill', 'level', 'stat'].forEach(id => $(id).addEventListener('change', render));
+const bind = () => {
+  $('bars').on('plotly_click', e => { $('fill').value = e.points[0].x; render(); });
+  $('heat').on('plotly_click', e => {
+    $('fill').value = e.points[0].x;
+    if (e.points[0].y !== MODE.get()) MODE.set(e.points[0].y); else render();
+  });
+};
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { first = true; render(); });
+render();
+bind();
+document.fonts?.ready.then(render);
+</script>
+</body>
+</html>
