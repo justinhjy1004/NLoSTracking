@@ -1,0 +1,318 @@
+\documentclass[10pt,aspectratio=169]{beamer}
+\usetheme[progressbar=frametitle,numbering=fraction,sectionpage=progressbar]{metropolis}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+
+\graphicspath{{figures/}}
+
+\definecolor{vblue}{HTML}{257DE0}
+\definecolor{vorange}{HTML}{F47230}
+\definecolor{vred}{HTML}{EC4647}
+\definecolor{vgray}{HTML}{666666}
+\setbeamercolor{alerted text}{fg=vorange}
+\hypersetup{colorlinks=true, linkcolor=mDarkTeal, urlcolor=vblue}
+\newcommand{\good}[1]{\textcolor{vblue}{\textbf{#1}}}
+\newcommand{\bad}[1]{\textcolor{vred}{\textbf{#1}}}
+\newcommand{\smallnote}[1]{{\footnotesize\textcolor{vgray}{#1}}}
+% fecha en español (babel-spanish no está instalado)
+\newcommand{\hoy}{\number\day\ de \ifcase\month\or enero\or febrero\or marzo\or abril\or mayo\or junio\or julio\or
+  agosto\or septiembre\or octubre\or noviembre\or diciembre\fi\ de \number\year}
+
+\title{Combinación de Clasificadores e Interpolación del Mapa}
+\author{Justin Ho}
+\date{\hoy}
+\institute{NLoS Tracking}
+
+\begin{document}
+
+\maketitle
+
+% =====================================================================
+\section{Introducción}
+
+\begin{frame}{Movimiento Continuo sobre un Mapa Discreto}
+  \begin{columns}[T]
+    \begin{column}{0.47\textwidth}
+      \begin{itemize}
+        \item Objetivo: \textbf{seguimiento} (\emph{tracking}). Las personas se mueven de forma continua.
+        \item Mapa de huellas (\emph{fingerprints}) \textbf{discreto}: 86 puntos de referencia (RPs) medidos, separados aprox.\ 1\,m, 6 APs.
+        \item[\alert{?}] ¿Cómo obtenemos una posición \textbf{continua}, y podemos alcanzar una precisión de \textbf{$\leq$ 1\,m}?
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.53\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{floor_graph}\\
+      \smallnote{Grafo de la planta: RPs conectados si están a $\leq 1.2$\,m.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Dos Enfoques}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{(1) Combinar las salidas del clasificador}\\[0.3em]
+      \begin{itemize}
+        \item Entrenar con las huellas discretas.
+        \item Tomar los \textbf{top-$k$} RPs según su probabilidad.
+        \item Combinar sus coordenadas en una única estimación continua.
+      \end{itemize}
+      \vspace{0.4em}
+      \smallnote{Cambia la \emph{salida} del clasificador.}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{(2) Interpolar el mapa}\\[0.3em]
+      \begin{itemize}
+        \item Rellenar los RPs que faltan con huellas interpoladas.
+        \item Opcionalmente \textbf{densificar}: añadir puntos que nunca se midieron (puntos medios de las aristas).
+        \item Después clasificar como en el pipeline de Nestor.
+      \end{itemize}
+      \vspace{0.4em}
+    \end{column}
+  \end{columns}
+  \vspace{1em}
+  \centering
+  Ambos enfoques se evalúan con los \textbf{mismos} datos existentes y las \textbf{mismas} máscaras.
+\end{frame}
+
+\begin{frame}{Evaluación con Puntos Enmascarados}
+  \begin{columns}[T]
+    \begin{column}{0.6\textwidth}
+      \small
+      Para evaluarlo, \textbf{enmascaramos} algunos RPs y comprobamos qué tan bien localizamos a un usuario situado allí.
+      \begin{enumerate}
+        \item[(a)] \textbf{Los nodos fijos nunca se enmascaran.} Los extremos (grado $\leq 1$) no tienen desde dónde interpolar.
+        \item[(b)] \textbf{Nunca se enmascaran dos vecinos.} Si tu vecino está enmascarado, tú no. Así la interpolación nunca supera 1.2\,m.
+      \end{enumerate}
+      \begin{itemize}
+        \item Aleatorio, con probabilidad de enmascarar $p$.
+        \item Los 6 APs, distintas combinaciones de características.
+        \item Entrenamiento con las muestras 0--49 de los RPs medidos. Prueba con las muestras 50--99 de \textbf{todos} los RPs.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{mask_rate}\\
+      \smallnote{Elegimos un nodo al azar, lo enmascaramos con probabilidad $p$, quitamos los nodos no elegibles y repetimos.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Ejemplos de Máscaras}
+  \centering
+  \includegraphics[width=\linewidth]{mask_examples}
+  \vspace{0.5em}
+  \begin{itemize}
+    \item \textbf{RPs enmascarados}: ¿podemos localizar al usuario \emph{entre} los puntos medidos?
+    \item \textbf{RPs medidos}: sirven de control para ver el rendimiento donde \emph{sí} tenemos datos.
+  \end{itemize}
+\end{frame}
+
+% =====================================================================
+\section{Enfoque 1: Combinar las Salidas del Clasificador}
+
+\begin{frame}{Pipeline}
+  \centering
+  \begin{tikzpicture}[node distance=0.5cm and 0.3cm, every node/.style={font=\small},
+      box/.style={draw=vgray, rounded corners=2pt, align=center, minimum height=1.1cm, text width=2.15cm, fill=white},
+      arr/.style={-{Stealth[length=2mm]}, thick, vgray}]
+    \node[box] (f) {características de los 6 APs\\{\scriptsize RSSI, RTT, RTT+$\sigma$, RTT+RSSI\textsubscript{FTM}, todas}};
+    \node[box, right=of f] (c) {grupo según el AP más fuerte\\{\scriptsize el RSSI de escaneo elige qué clasificador responde}};
+    \node[box, right=of c] (m) {un clasificador por grupo\\{\scriptsize KNN ($k$=10), SVM RBF, DT (hoja $\geq$ 10)}};
+    \node[box, right=of m] (t) {top-5 con $P \geq \tau$\\{\scriptsize $\tau \in \{0.25, 0.1, \text{ninguno}\}$}};
+    \node[box, right=of t] (o) {combinar\\{\scriptsize $\to$ $(\hat x, \hat y)$ continuo}};
+    \draw[arr] (f) -- (c); \draw[arr] (c) -- (m); \draw[arr] (m) -- (t); \draw[arr] (t) -- (o);
+  \end{tikzpicture}
+  \vspace{1em}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{Combinadores}
+      \begin{itemize}\small
+        \item \textbf{top-1}: el mejor candidato (referencia)
+        \item \textbf{centroide}: media ponderada por probabilidad
+        \item \textbf{centroide igual}: media sin ponderar
+        \item \textbf{geodésico}: el punto del grafo de la planta que minimiza $\sum_i w_i\, d_{\mathrm{geo}}^2$
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \textbf{¿Por qué un umbral $\tau$?}
+      \begin{itemize}\small
+        \item Los candidatos con baja probabilidad pueden alejar la estimación.
+        \item El candidato top-1 siempre se conserva y los pesos se renormalizan.
+      \end{itemize}
+      \vspace{0.3em}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{RPs Medidos: Predicción Casi Perfecta con 6 APs}
+  \begin{columns}[c]
+    \begin{column}{0.54\textwidth}
+      \centering
+      \scriptsize
+      \resizebox{\linewidth}{!}{\input{figures/tab_combo_surveyed_es.tex}}\\[0.4em]
+      \smallnote{Error medio [m] en los RPs medidos. \emph{peor} = peor combinador sin umbral.}
+    \end{column}
+    \begin{column}{0.4\textwidth}
+      \begin{itemize}\small
+        \item Entrenamos con el 50\% de las mediciones y evaluamos con el resto.
+        \item En los RPs medidos, el top-1 acierta casi siempre: \good{0.02--0.06\,m} con características RTT.
+        \item Solo con RSSI ya es peor: 0.12--0.18\,m.
+        \item \textbf{SVM sin umbral} reparte su probabilidad entre los 5 candidatos. La combinación aleja entonces las respuestas correctas (hasta \bad{1.7\,m} con el centroide igual).
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{RPs Enmascarados: Características y Modelos}
+  \centering
+  \includegraphics[width=0.9\linewidth]{combo_features}
+  \begin{itemize}\small
+    \item \textbf{RSSI es claramente la peor} (1.44--1.86\,m). Las características basadas en RTT ganan en todos los casos.
+    \item Combinar mejora KNN y SVM en 0.2--0.35\,m. El árbol de decisión es demasiado seguro como para beneficiarse.
+    \item \bad{Todavía $\geq$ 1\,m} de media en los RPs enmascarados.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{RPs Enmascarados}
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/tab_combo_masked_es.tex}}\\[0.5em]
+  \smallnote{Error medio [m] en los RPs enmascarados, promediado sobre los 60 planes dispersos. Mejor sobre $\tau \times$ combinador.}
+  \vspace{0.5em}
+  \begin{itemize}\small
+    \item Mejores en general: \textbf{SVM + geodésico} (1.03\,m) y \textbf{KNN + centroide igual} (1.05--1.08\,m), ambos sin umbral.
+    \item La regla del SVM cuesta unos 0.13\,m en los RPs medidos. Con $\tau = 0.1$ se evita ese coste (1.07--1.13\,m).
+    \item \href{https://nlos-interpolation.justinhjy1004.workers.dev/Classifier_Visualization}{Visualización en el mapa}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Enfoque 1: Conclusiones}
+  \begin{itemize}
+    \item RPs medidos: casi perfecto (0.02--0.06\,m con RTT). Esta \textbf{no} es la parte difícil.
+    \item RPs enmascarados: la mejor combinación llega a \textbf{$\approx$1.03--1.08\,m}. Sigue \bad{por encima del objetivo de 1\,m}.
+    \item \textbf{RSSI no sirve aquí}. El trabajo lo hace RTT.
+    \item No podemos depender de una simple combinación entre los puntos clasificados.
+  \end{itemize}
+\end{frame}
+
+% =====================================================================
+\section{Enfoque 2: Interpolar el Mapa}
+
+\begin{frame}{Configuración: Huellas Sintéticas}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \begin{itemize}\small
+        \item \textbf{Las mismas 60 máscaras}, la misma partición, el mismo pipeline de la Demo.
+        \item Cada muestra sintética es $\sum_i w_i\, s_i$, donde $s_i$ es una muestra real aleatoria del RP fuente $i$. Hay 50 por cada RP enmascarado.
+        \item \textbf{Rellenos} (vecinos directos salvo que se indique):
+          \begin{itemize}\scriptsize
+            \item \textbf{Delaunay}: pesos baricéntricos del triángulo que lo contiene
+            \item \textbf{armónico}: $1/d$ sobre los vecinos medidos en el grafo
+            \item \textbf{IDW geodésico}: $d_{\mathrm{geo}}^{-2}$ sobre \emph{todos} los RPs medidos
+          \end{itemize}
+        \item \textbf{Modos}:
+          \begin{itemize}\scriptsize
+            \item \textbf{regular}: interpolar solo los RPs enmascarados
+            \item \textbf{denso}: añadir además una clase en el punto medio de cada una de las 121 aristas. Esas posiciones nunca se midieron.
+          \end{itemize}
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \begin{itemize}\small
+        \item Características: RTT y RTT+RSSI\textsubscript{FTM} (las mejores del enfoque 1).
+        \item Modelos: KNN / SVM / DT, salida top-1.
+        \item La estimación es la posición de la clase predicha, un RP o un punto medio.
+      \end{itemize}
+      \vspace{0.5em}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Mapa Interpolado}
+  \begin{center}
+    \href{https://nlos-interpolation.justinhjy1004.workers.dev/Interpolation_Visualization}{\textbf{Mapa interpolado}}
+  \end{center}
+
+  \begin{columns}[c]
+    \begin{column}{0.5\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{interp_map_scatter}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \resizebox{\linewidth}{!}{\input{figures/tab_interp_map_es.tex}}\\[0.3em]
+      \smallnote{Huella media interpolada en cada RP enmascarado frente a su media medida (muestras de prueba), mismas 60 máscaras.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Mapa Interpolado: ¿Qué Tan Preciso Es?}
+  \begin{itemize}\small
+    \item Los valores interpolados son \textbf{insesgados}, con un error de aprox.\ 0.9--1.1\,m (RTT) y aprox.\ 3\,dB (RSSI\textsubscript{FTM}).
+    \item El mapa interpolado sigue indicando aproximadamente dónde estás.
+    \item Las interpolaciones de Delaunay y armónica funcionan mejor.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Clasificación con el Mapa Interpolado}
+  \centering
+  \includegraphics[width=\linewidth]{interp_fills}
+  \begin{itemize}\small
+    \item \textbf{Delaunay $\approx$ armónico}: ambos llevan a todos los modelos \good{por debajo de 1\,m}.
+    \item \textbf{IDW geodésico apenas ayuda}: promedia unos 60 RPs, así que sus huellas tienden a la media de la planta.
+    \item \textbf{Denso} ayuda al árbol de decisión y al SVM. KNN no lo necesita.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Interpolación vs.\ Combinación}
+  \centering
+  \footnotesize
+  \input{figures/tab_interp_es.tex}\\[0.5em]
+  \smallnote{Error medio [m] en los RPs enmascarados (los 60 planes dispersos). \emph{medidos} = coste en los RPs medidos con la mejor interpolación.}
+  \vspace{0.5em}
+  \begin{itemize}\small
+    \item La interpolación gana para \textbf{todos} los modelos y conjuntos de características, por 0.09--0.54\,m frente a la mejor combinación.
+    \item El coste en los RPs medidos se mantiene en $\leq$ 0.06\,m.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Interpolación vs.\ Combinación: De un Vistazo}
+  \centering
+  \includegraphics[width=0.85\linewidth]{compare}
+\end{frame}
+
+\begin{frame}{¿Dónde Están los Errores?}
+  \centering
+  \includegraphics[width=\linewidth]{error_maps}
+  \begin{columns}[c]
+    \begin{column}{0.4\textwidth}
+      \centering\footnotesize
+      \resizebox{0.95\linewidth}{!}{\input{figures/tab_zones_es.tex}}
+    \end{column}
+    \begin{column}{0.54\textwidth}
+      \begin{itemize}\small
+        \item La interpolación reduce el error en todas las zonas.
+        \item Las mayores mejoras se dan en los pasillos y en el borde del hueco.
+        \item \href{https://nlos-interpolation.justinhjy1004.workers.dev/Augmentation_Visualization}{Mapa de error de clasificación con interpolación}
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Enfoque 2: Conclusiones}
+  \begin{itemize}
+    \item Interpolar el mapa \textbf{antes} de entrenar supera a combinar \textbf{después} de clasificar, para todos los modelos y conjuntos de características.
+    \item Mejor: \textbf{KNN $\cdot$ RTT $\cdot$ regular $\cdot$ Delaunay, 0.71\,m} en los RPs enmascarados.
+    \item Todos los modelos alcanzan \good{0.71--0.99\,m}, con un coste $\leq$ 0.06\,m en los RPs medidos.
+    \item La interpolación simple y local (Delaunay / armónica) funciona. El promedio global (IDW geodésico) no.
+    \item La densificación solo compensa en los modelos menos flexibles (DT, SVM).
+  \end{itemize}
+\end{frame}
+
+\end{document}

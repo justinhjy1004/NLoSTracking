@@ -1,0 +1,12 @@
+\begin{tabular}{ll r l r l r}
+\toprule
+features & model & top-1 & best combining & \multicolumn{2}{l}{best interpolation} & surveyed \\
+\midrule
+RTT & KNN & 1.23 & 1.05 {\scriptsize(eq.\ cent., no $\tau$)} & \textbf{0.71} & {\scriptsize regular $\cdot$ Delaunay} & 0.02 \\
+RTT & SVM & 1.39 & 1.12 {\scriptsize(eq.\ cent., $\tau$=0.1)} & \textbf{0.78} & {\scriptsize dense $\cdot$ Delaunay} & 0.06 \\
+RTT & DT & 1.43 & 1.39 {\scriptsize(cent., no $\tau$)} & \textbf{0.94} & {\scriptsize dense $\cdot$ Delaunay} & 0.06 \\
+RTT+RSSI\textsubscript{FTM} & KNN & 1.29 & 1.07 {\scriptsize(eq.\ cent., no $\tau$)} & \textbf{0.83} & {\scriptsize regular $\cdot$ harmonic} & 0.04 \\
+RTT+RSSI\textsubscript{FTM} & SVM & 1.35 & 1.03 {\scriptsize(geod., no $\tau$)} & \textbf{0.94} & {\scriptsize regular $\cdot$ harmonic} & 0.04 \\
+RTT+RSSI\textsubscript{FTM} & DT & 1.57 & 1.53 {\scriptsize(eq.\ cent., no $\tau$)} & \textbf{0.99} & {\scriptsize dense $\cdot$ Delaunay} & 0.05 \\
+\bottomrule
+\end{tabular}

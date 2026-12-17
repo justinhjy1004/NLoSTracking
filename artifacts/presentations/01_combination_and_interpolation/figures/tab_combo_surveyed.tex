@@ -1,0 +1,13 @@
+\begin{tabular}{l rr rr rr}
+\toprule
+ & \multicolumn{2}{c}{KNN} & \multicolumn{2}{c}{SVM} & \multicolumn{2}{c}{DT} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+features & top-1 & worst & top-1 & worst & top-1 & worst \\
+\midrule
+RSSI & 0.12 & 0.18 & 0.12 & 1.47 & 0.18 & 0.34 \\
+RTT & 0.02 & 0.05 & 0.04 & 1.74 & 0.05 & 0.09 \\
+RTT+$\sigma$ & 0.14 & 0.38 & 0.10 & 1.25 & 0.05 & 0.09 \\
+RTT+RSSI\textsubscript{FTM} & 0.03 & 0.07 & 0.03 & 1.27 & 0.05 & 0.09 \\
+all & 0.04 & 0.06 & 0.05 & 1.20 & 0.06 & 0.09 \\
+\bottomrule
+\end{tabular}

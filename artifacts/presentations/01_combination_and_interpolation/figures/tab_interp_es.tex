@@ -1,0 +1,12 @@
+\begin{tabular}{ll r l r l r}
+\toprule
+características & modelo & top-1 & mejor combinación & \multicolumn{2}{l}{mejor interpolación} & medidos \\
+\midrule
+RTT & KNN & 1.23 & 1.05 {\scriptsize(cent.\ ig., sin $\tau$)} & \textbf{0.71} & {\scriptsize regular $\cdot$ Delaunay} & 0.02 \\
+RTT & SVM & 1.39 & 1.12 {\scriptsize(cent.\ ig., $\tau$=0.1)} & \textbf{0.78} & {\scriptsize denso $\cdot$ Delaunay} & 0.06 \\
+RTT & DT & 1.43 & 1.39 {\scriptsize(cent., sin $\tau$)} & \textbf{0.94} & {\scriptsize denso $\cdot$ Delaunay} & 0.06 \\
+RTT+RSSI\textsubscript{FTM} & KNN & 1.29 & 1.07 {\scriptsize(cent.\ ig., sin $\tau$)} & \textbf{0.83} & {\scriptsize regular $\cdot$ armónico} & 0.04 \\
+RTT+RSSI\textsubscript{FTM} & SVM & 1.35 & 1.03 {\scriptsize(geod., sin $\tau$)} & \textbf{0.94} & {\scriptsize regular $\cdot$ armónico} & 0.04 \\
+RTT+RSSI\textsubscript{FTM} & DT & 1.57 & 1.53 {\scriptsize(cent.\ ig., sin $\tau$)} & \textbf{0.99} & {\scriptsize denso $\cdot$ Delaunay} & 0.05 \\
+\bottomrule
+\end{tabular}

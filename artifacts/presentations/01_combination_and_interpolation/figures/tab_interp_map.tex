@@ -1,0 +1,14 @@
+\begin{tabular}{l rr rr}
+\toprule
+ & \multicolumn{2}{c}{mean abs.\ error} & \multicolumn{2}{c}{nearest RTT fingerprint} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+fill & RTT [m] & RSSI\textsubscript{FTM} [dB] & itself & itself or nbr. \\
+\midrule
+Delaunay & 0.98 & 3.3 & 25\% & 87\% \\
+harmonic & 0.93 & 3.1 & 24\% & 89\% \\
+geodesic IDW & 1.10 & 3.2 & 10\% & 53\% \\
+\midrule
+{\itshape same RP, other samples} & 0.13 & 0.4 & & \\
+{\itshape neighbouring RPs} & 1.30 & 4.1 & & \\
+\bottomrule
+\end{tabular}

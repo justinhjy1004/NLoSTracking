@@ -1,0 +1,317 @@
+\documentclass[10pt,aspectratio=169]{beamer}
+\usetheme[progressbar=frametitle,numbering=fraction,sectionpage=progressbar]{metropolis}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+
+\graphicspath{{figures/}}
+
+\definecolor{vblue}{HTML}{257DE0}
+\definecolor{vorange}{HTML}{F47230}
+\definecolor{vred}{HTML}{EC4647}
+\definecolor{vgray}{HTML}{666666}
+\setbeamercolor{alerted text}{fg=vorange}
+\hypersetup{colorlinks=true, linkcolor=mDarkTeal, urlcolor=vblue}
+\newcommand{\good}[1]{\textcolor{vblue}{\textbf{#1}}}
+\newcommand{\bad}[1]{\textcolor{vred}{\textbf{#1}}}
+\newcommand{\smallnote}[1]{{\footnotesize\textcolor{vgray}{#1}}}
+
+\title{Classifier Combination and Map Interpolation}
+\author{Justin Ho}
+\date{\today}
+\institute{NLoS Tracking}
+
+\begin{document}
+
+\maketitle
+
+% =====================================================================
+\section{Introduction}
+
+\begin{frame}{Continuous Movement on a Discrete Map}
+  \begin{columns}[T]
+    \begin{column}{0.47\textwidth}
+      \begin{itemize}
+        \item Goal: \textbf{tracking}. People walk continuously.
+        \item \textbf{Discrete} fingerprinted map: 86 surveyed reference points (RPs), about 1\,m apart, 6 APs.
+        \item[\alert{?}] How do we get a \textbf{continuous} position, and can we reach \textbf{$\leq$ 1\,m} accuracy?
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.53\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{floor_graph}\\
+      \smallnote{Floor graph: RPs connected if $\leq 1.2$\,m apart.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Two Approaches}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{(1) Combine classifier outputs}\\[0.3em]
+      \begin{itemize}
+        \item Train on the discrete fingerprints.
+        \item Take the \textbf{top-$k$} RPs by probability.
+        \item Combine their coordinates into one continuous estimate.
+      \end{itemize}
+      \vspace{0.4em}
+      \smallnote{Changes the \emph{output} of the classifier.}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{(2) Interpolate the map}\\[0.3em]
+      \begin{itemize}
+        \item Fill in missing RPs with interpolated fingerprints.
+        \item Optionally \textbf{densify}: add points that were never measured (edge midpoints).
+        \item Then classify as in Nestor's pipeline.
+      \end{itemize}
+      \vspace{0.4em}
+    \end{column}
+  \end{columns}
+  \vspace{1em}
+  \centering
+  Both approaches are tested on the \textbf{same} existing data and the \textbf{same} masks.
+\end{frame}
+
+\begin{frame}{Testing on Masked Points}
+  \begin{columns}[T]
+    \begin{column}{0.6\textwidth}
+      To test this, we \textbf{masked} some RPs and check how well we locate a user who stands there.
+      \begin{enumerate}
+        \item[(a)] \textbf{Pinned nodes are never masked.} Dead ends (degree $\leq 1$) have nothing to interpolate from.
+        \item[(b)] \textbf{No two neighbours are masked.} If your neighbour is masked, you are not. Interpolation then never reaches more than 1.2\,m.
+      \end{enumerate}
+      \begin{itemize}
+        \item Randomized with probability of masking $p$.
+        \item All 6 APs, different feature combinations.
+        \item Train on samples 0--49 of the surveyed RPs. Test on samples 50--99 of \textbf{every} RP.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{mask_rate}\\
+      \smallnote{We select randomly a node and mask them with probability $p$, remove ineligble nodes and repeat.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Example Masks}
+  \centering
+  \includegraphics[width=\linewidth]{mask_examples}
+  \vspace{0.5em}
+  \begin{itemize}
+    \item \textbf{Masked RPs} can we localize the user \emph{between} surveyed points?
+    \item \textbf{Surveyed RPs} act as control to check performance when we \emph{do} have data.
+  \end{itemize}
+\end{frame}
+
+% =====================================================================
+\section{Approach 1: Combining Classifier Outputs}
+
+\begin{frame}{Pipeline}
+  \centering
+  \begin{tikzpicture}[node distance=0.5cm and 0.3cm, every node/.style={font=\small},
+      box/.style={draw=vgray, rounded corners=2pt, align=center, minimum height=1.1cm, text width=2.15cm, fill=white},
+      arr/.style={-{Stealth[length=2mm]}, thick, vgray}]
+    \node[box] (f) {features of all 6 APs\\{\scriptsize RSSI, RTT, RTT+$\sigma$, RTT+RSSI\textsubscript{FTM}, all}};
+    \node[box, right=of f] (c) {group by strongest AP\\{\scriptsize scan RSSI picks which classifier answers}};
+    \node[box, right=of c] (m) {one classifier per group\\{\scriptsize KNN ($k$=10), RBF SVM, DT (leaf $\geq$ 10)}};
+    \node[box, right=of m] (t) {top-5 with $P \geq \tau$\\{\scriptsize $\tau \in \{0.25, 0.1, \text{none}\}$}};
+    \node[box, right=of t] (o) {combine\\{\scriptsize continuous\\$(\hat x, \hat y)$}};
+    \draw[arr] (f) -- (c); \draw[arr] (c) -- (m); \draw[arr] (m) -- (t); \draw[arr] (t) -- (o);
+  \end{tikzpicture}
+  \vspace{1em}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{Combiners}
+      \begin{itemize}\small
+        \item \textbf{top-1}: the best candidate (baseline)
+        \item \textbf{centroid}: probability-weighted mean
+        \item \textbf{equal centroid}: unweighted mean
+        \item \textbf{geodesic}: the point on the floor graph that minimises $\sum_i w_i\, d_{\mathrm{geo}}^2$
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \textbf{Why a threshold $\tau$?}
+      \begin{itemize}\small
+        \item Low-probability candidates can drag the estimate away.
+        \item The top-1 candidate is always kept, and the weights are renormalised.
+      \end{itemize}
+      \vspace{0.3em}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Surveyed RPs: Nearly Perfect Prediction with 6 APs}
+  \begin{columns}[c]
+    \begin{column}{0.54\textwidth}
+      \centering
+      \scriptsize
+      \resizebox{\linewidth}{!}{\input{figures/tab_combo_surveyed.tex}}\\[0.4em]
+      \smallnote{Mean error [m] at surveyed RPs. \emph{worst} = worst combiner with no threshold.}
+    \end{column}
+    \begin{column}{0.4\textwidth}
+      \begin{itemize}\small
+        \item Train with 50\% of measurements and tested against the rest.
+        \item At surveyed RPs, top-1 is right almost every time: \good{0.02--0.06\,m} with RTT features.
+        \item RSSI alone is already worse: 0.12--0.18\,m.
+        \item \textbf{SVM with no threshold} spreads its probability over all 5 candidates. The combination then pulls correct answers away (up to \bad{1.7\,m} with the equal centroid).
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Masked RPs: Features and Models}
+  \centering
+  \includegraphics[width=\linewidth]{combo_features}
+  \begin{itemize}\small
+    \item \textbf{RSSI is clearly the worst} (1.44--1.86\,m). RTT-based features win everywhere.
+    \item Combining helps KNN and SVM by 0.2--0.35\,m. The decision tree is too confident to benefit.
+    \item \bad{Still $\geq$ 1\,m} on average at masked RPs.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Masked RPs}
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/tab_combo_masked.tex}}\\[0.5em]
+  \smallnote{Mean error [m] at masked RPs, averaged over the 60 sparse plans. Best over $\tau \times$ combiner.}
+  \vspace{0.5em}
+  \begin{itemize}\small
+    \item Best overall: \textbf{SVM + geodesic} (1.03\,m) and \textbf{KNN + equal centroid} (1.05--1.08\,m), both with no threshold.
+    \item The SVM rule costs about 0.13\,m at surveyed RPs. $\tau = 0.1$ avoids that cost (1.07--1.13\,m).
+    \item \href{https://nlos-interpolation.justinhjy1004.workers.dev/Classifier_Visualization}{Map Visualization}
+  \end{itemize}
+\end{frame}
+
+
+
+
+\begin{frame}{Approach 1: Conclusions}
+  \begin{itemize}
+    \item Surveyed RPs: near-perfect (0.02--0.06\,m with RTT). This is \textbf{not} the hard part.
+    \item Masked RPs: the best combination reaches \textbf{$\approx$1.03--1.08\,m}. That is still \bad{above the 1\,m target}.
+    \item \textbf{RSSI is not useful here}. RTT does the work.
+    \item Cannot rely on simple combination between classified points.
+  \end{itemize}
+\end{frame}
+
+% =====================================================================
+\section{Approach 2: Interpolating the Map}
+
+\begin{frame}{Setup: Synthetic Fingerprints}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \begin{itemize}\small
+        \item \textbf{Same 60 masks}, same split, same Demo pipeline.
+        \item Each synthetic sample is $\sum_i w_i\, s_i$, where $s_i$ is one random real sample of source RP $i$. There are 50 per masked RP.
+        \item \textbf{Fills} (direct neighbours unless stated):
+          \begin{itemize}\scriptsize
+            \item \textbf{Delaunay}: barycentric weights in the containing triangle
+            \item \textbf{harmonic}: $1/d$ over the surveyed graph neighbours
+            \item \textbf{geodesic IDW}: $d_{\mathrm{geo}}^{-2}$ over \emph{all} surveyed RPs
+          \end{itemize}
+        \item \textbf{Modes}:
+          \begin{itemize}\scriptsize
+            \item \textbf{regular}: interpolate the masked RPs only
+            \item \textbf{dense}: also add a class at the midpoint of each of the 121 edges. Those locations were never measured.
+          \end{itemize}
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \begin{itemize}\small
+        \item Features: RTT and RTT+RSSI\textsubscript{FTM} (the best from approach 1).
+        \item Models: KNN / SVM / DT, top-1 output.
+        \item The estimate is the position of the predicted class, an RP or a midpoint.
+      \end{itemize}
+      \vspace{0.5em}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Interpolated Map}
+  \begin{center}
+    \href{https://nlos-interpolation.justinhjy1004.workers.dev/Interpolation_Visualization}{\textbf{Interpolated Map}}
+  \end{center}
+
+  \begin{columns}[c]
+    \begin{column}{0.5\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{interp_map_scatter}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \resizebox{\linewidth}{!}{\input{figures/tab_interp_map.tex}}\\[0.3em]
+      \smallnote{Interpolated mean fingerprint at each masked RP vs.\ its measured mean (test samples), same 60 masks.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Interpolated Map: How Accurate Is It?}
+  \begin{itemize}\small
+    \item Interpolated values are \textbf{unbiased}, with an error of about 0.9--1.1\,m (RTT) and about 3\,dB (RSSI\textsubscript{FTM}).
+    \item The interpolated map still says roughly where you are.
+    \item Delauney and harmonic interpolations works best.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Classification under Interpolated Map}
+  \centering
+  \includegraphics[width=\linewidth]{interp_fills}
+  \begin{itemize}\small
+    \item \textbf{Delaunay $\approx$ harmonic}: both bring every model \good{below 1\,m}.
+    \item \textbf{Geodesic IDW barely helps}: it averages about 60 RPs, so its fingerprints regress to the floor mean.
+    \item \textbf{Dense} helps the decision tree and the SVM. KNN does not need it.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Interpolation vs.\ Combination}
+  \centering
+  \footnotesize
+  \input{figures/tab_interp.tex}\\[0.5em]
+  \smallnote{Mean error [m] at masked RPs (all 60 sparse plans). \emph{surveyed} = cost at surveyed RPs with the best interpolation.}
+  \vspace{0.5em}
+  \begin{itemize}\small
+    \item Interpolation wins for \textbf{every} model and feature set, by 0.09--0.54\,m over the best combination.
+    \item The cost at surveyed RPs stays at $\leq$ 0.06\,m.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Interpolation vs.\ Combination: At a Glance}
+  \centering
+  \includegraphics[width=0.85\linewidth]{compare}
+\end{frame}
+
+\begin{frame}{Where Are the Errors?}
+  \centering
+  \includegraphics[width=\linewidth]{error_maps}
+  \begin{columns}[c]
+    \begin{column}{0.4\textwidth}
+      \centering\footnotesize
+      \resizebox{0.95\linewidth}{!}{\input{figures/tab_zones.tex}}
+    \end{column}
+    \begin{column}{0.54\textwidth}
+      \begin{itemize}\small
+        \item Interpolation lowers the error in every zone.
+        \item The biggest gains come at the corridors and the gap edge.
+        \item \href{https://nlos-interpolation.justinhjy1004.workers.dev/Augmentation_Visualization}{Interpolation Classification Error Map}
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Approach 2: Conclusions}
+  \begin{itemize}
+    \item Interpolating the map \textbf{before} training beats combining \textbf{after} classifying, for every model and feature set.
+    \item Best: \textbf{KNN $\cdot$ RTT $\cdot$ regular $\cdot$ Delaunay, 0.71\,m} at masked RPs
+    \item All models reach \good{0.71--0.99\,m}, at $\leq$ 0.06\,m cost at surveyed RPs.
+    \item Simple, local interpolation (Delaunay / harmonic) works. Global averaging (geodesic IDW) does not.
+    \item Densification only pays off for the less flexible models (DT, SVM).
+  \end{itemize}
+\end{frame}
+
+\end{document}

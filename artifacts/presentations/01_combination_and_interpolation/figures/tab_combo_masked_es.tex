@@ -1,0 +1,13 @@
+\begin{tabular}{l rrl rrl rrl}
+\toprule
+ & \multicolumn{3}{c}{KNN} & \multicolumn{3}{c}{SVM} & \multicolumn{3}{c}{DT} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}
+características & top-1 & mejor & regla & top-1 & mejor & regla & top-1 & mejor & regla \\
+\midrule
+RSSI & 1.73 & \textbf{1.44} & {\scriptsize cent.\ ig., sin $\tau$} & 1.77 & \textbf{1.46} & {\scriptsize geod., sin $\tau$} & 1.86 & \textbf{1.75} & {\scriptsize cent.\ ig., sin $\tau$} \\
+RTT & 1.23 & \textbf{1.05} & {\scriptsize cent.\ ig., sin $\tau$} & 1.39 & \textbf{1.12} & {\scriptsize cent.\ ig., $\tau$=0.1} & 1.43 & \textbf{1.39} & {\scriptsize cent., sin $\tau$} \\
+RTT+$\sigma$ & 1.39 & \textbf{1.08} & {\scriptsize cent.\ ig., sin $\tau$} & 1.39 & \textbf{1.08} & {\scriptsize geod., sin $\tau$} & 1.46 & \textbf{1.41} & {\scriptsize cent.\ ig., $\tau$=0.1} \\
+RTT+RSSI\textsubscript{FTM} & 1.29 & \textbf{1.07} & {\scriptsize cent.\ ig., sin $\tau$} & 1.35 & \textbf{1.03} & {\scriptsize geod., sin $\tau$} & 1.57 & \textbf{1.53} & {\scriptsize cent.\ ig., sin $\tau$} \\
+todas & 1.29 & \textbf{1.07} & {\scriptsize cent.\ ig., sin $\tau$} & 1.43 & \textbf{1.04} & {\scriptsize geod., sin $\tau$} & 1.58 & \textbf{1.54} & {\scriptsize geod., sin $\tau$} \\
+\bottomrule
+\end{tabular}
